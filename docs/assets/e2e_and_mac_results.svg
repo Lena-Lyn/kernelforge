@@ -35,22 +35,22 @@
 <text x="580" y="86" font-size="13" font-weight="700" fill="#0f172a">Gate Decisions Across Engines (Windows &amp; macOS)</text>
 <rect x="580" y="98" width="504" height="282" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
 <rect x="592" y="112" width="480" height="74" rx="6" fill="#ffffff" stroke="#dc2626" stroke-width="1.6"/>
-<text x="604" y="133" font-size="12" font-weight="700" fill="#0f172a">Windows Basalt (95B MoE Sparse Attn)</text>
+<text x="604" y="133" font-size="11.6" font-weight="700" fill="#0f172a">Windows Basalt (95B MoE Sparse Attn)</text>
 <rect x="942" y="120" width="118" height="19" rx="4" fill="#dc2626"/>
-<text x="1001" y="133" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">REJECTED AT E2E</text>
+<text x="1001.0" y="133" text-anchor="middle" font-size="8.8" font-weight="700" fill="#ffffff">REJECTED AT E2E</text>
 <text x="604" y="156" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">Microbench: 2.69x (94.4 -&gt; 35.1 us, parity PASS)</text>
-<text x="604" y="173" font-size="10" fill="#64748b">Full-model E2E: tg_conv 367-&gt;339 (-7.6%), tg_prose 347-&gt;327 (-5.8%)</text>
-<rect x="592" y="198" width="480" height="74" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
-<text x="604" y="219" font-size="12" font-weight="700" fill="#0f172a">Mac M3 Ultra oMLX (DeepSeek-V4.1 Sparse Attn)</text>
-<rect x="942" y="206" width="118" height="19" rx="4" fill="#0f766e"/>
-<text x="1001" y="219" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">VERIFIED 1.81x</text>
-<text x="604" y="242" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">In-engine dispatch: 1577.1 -&gt; 871.2 us (1.810x)</text>
-<text x="604" y="259" font-size="10" fill="#64748b">Exact BK=64 rounding: 3/3 upstream oracle PASS (rel_l2=1.6e-5..5.8e-5)</text>
+<text x="604" y="173" font-size="9.8" fill="#64748b">Full-model E2E: tg_conv 367-&gt;339 (-7.6%), tg_prose 347-&gt;327 (-5.8%)</text>
+<rect x="592" y="198" width="480" height="74" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.6"/>
+<text x="604" y="219" font-size="11.6" font-weight="700" fill="#0f172a">Mac oMLX (DeepSeek-V4.1, vs shipped 0.8.10)</text>
+<rect x="908" y="206" width="152" height="19" rx="4" fill="#b45309"/>
+<text x="984.0" y="219" text-anchor="middle" font-size="8.8" font-weight="700" fill="#ffffff">KERNEL ONLY / FLAT PREFILL</text>
+<text x="604" y="242" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">qL=64 packed: 1.613x | qL=2048 prefill: 1.041x (5x A/B)</text>
+<text x="604" y="259" font-size="9.8" fill="#64748b">3/3 rounding PASS (rel_l2&lt;=9.5e-5); decode&lt;=8 uses fused_attention.py (not E2E)</text>
 <rect x="592" y="284" width="480" height="74" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
-<text x="604" y="305" font-size="12" font-weight="700" fill="#0f172a">Mac M3 Ultra Upstream MLX (affine_qmv_fast)</text>
+<text x="604" y="305" font-size="11.6" font-weight="700" fill="#0f172a">Mac M3 Ultra Upstream MLX (affine_qmv_fast)</text>
 <rect x="942" y="292" width="118" height="19" rx="4" fill="#64748b"/>
-<text x="1001" y="305" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">NO GAIN (CEILING)</text>
+<text x="1001.0" y="305" text-anchor="middle" font-size="8.8" font-weight="700" fill="#ffffff">NO GAIN (CEILING)</text>
 <text x="604" y="328" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">Idle 3x A/B: 61.09 -&gt; 61.38 us (0.9953x)</text>
-<text x="604" y="345" font-size="10" fill="#64748b">Upstream already hits 655.3 GB/s (95.5% of measured 686.1 GB/s DRAM read ceiling)</text>
+<text x="604" y="345" font-size="9.8" fill="#64748b">Upstream already hits 655.3 GB/s (95.5% of measured 686.1 GB/s DRAM read ceiling)</text>
 <text x="36" y="422" font-size="10.4" fill="#64748b">*Follow-up fixed-prompt 79.5K check (cached=0, 1 spill/run, 3/3 identical SHA) measured +1.7% tg / +0.3% pp, clearing the earlier 97K-106K 44-spill variance.</text>
 </svg>

@@ -240,16 +240,28 @@ def _load_best_rows_for_benchmarks() -> list[tuple[str, str, str, float, float]]
         if b and best:
             rows.append(("CUDA GQA Decode (w24)", "production_engine", "us (lower better)", float(b), float(best)))
 
-    omlx_ab_p = REPO_ROOT / "campaigns/overnight-mac/omlx_packed_attn_in_engine_ab.json"
-    if omlx_ab_p.exists():
-        omlx_ab = json.loads(omlx_ab_p.read_text(encoding="utf-8"))
-        rows.append((
-            "Metal 4 Sparse Attn (oMLX)",
-            "upstream_sota",
-            "us (lower better)",
-            float(omlx_ab["geomean_stock_us"]),
-            float(omlx_ab["geomean_patched_us"]),
-        ))
+    omlx_app_p = REPO_ROOT / "campaigns/overnight-mac/omlx_packed_attn_vs_app_shipped.json"
+    if omlx_app_p.exists():
+        omlx_app = json.loads(omlx_app_p.read_text(encoding="utf-8"))
+        q2k_keys = ("q2048_w2k_c512", "q2048_w8k_c512", "q2048_w32k_c512")
+        q64_keys = ("q64_w4k_c512", "q64_w16k_c512")
+        gm_q64_b = math.exp(sum(math.log(omlx_app["medians"]["app_shipped"][k]["median_us"]) for k in q64_keys) / 2)
+        gm_q64_a = math.exp(sum(math.log(omlx_app["medians"]["patched_797fdac"][k]["median_us"]) for k in q64_keys) / 2)
+        gm_q2k_b = math.exp(sum(math.log(omlx_app["medians"]["app_shipped"][k]["median_us"]) for k in q2k_keys) / 3)
+        gm_q2k_a = math.exp(sum(math.log(omlx_app["medians"]["patched_797fdac"][k]["median_us"]) for k in q2k_keys) / 3)
+        rows.append(("Metal 4 oMLX qL=64 (packed)", "upstream_sota", "us (lower better)", gm_q64_b, gm_q64_a))
+        rows.append(("Metal 4 oMLX qL=2048 (prefill)", "upstream_sota", "us (lower better)", gm_q2k_b, gm_q2k_a))
+    else:
+        omlx_ab_p = REPO_ROOT / "campaigns/overnight-mac/omlx_packed_attn_in_engine_ab.json"
+        if omlx_ab_p.exists():
+            omlx_ab = json.loads(omlx_ab_p.read_text(encoding="utf-8"))
+            rows.append((
+                "Metal 4 Sparse Attn (oMLX)",
+                "upstream_sota",
+                "us (lower better)",
+                float(omlx_ab["geomean_stock_us"]),
+                float(omlx_ab["geomean_patched_us"]),
+            ))
 
     return rows
 
@@ -298,7 +310,7 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
     lf_s = json.loads((REPO_ROOT / "campaigns/overnight-5090/e2e_lumenfold_3x_stock.json").read_text(encoding="utf-8"))
     lf_k = json.loads((REPO_ROOT / "campaigns/overnight-5090/e2e_lumenfold_3x_kf.json").read_text(encoding="utf-8"))
     basalt = json.loads((REPO_ROOT / "campaigns/overnight-5090/basalt_e2e_ab.json").read_text(encoding="utf-8"))
-    omlx_ab = json.loads((REPO_ROOT / "campaigns/overnight-mac/omlx_packed_attn_in_engine_ab.json").read_text(encoding="utf-8"))
+    omlx_app = json.loads((REPO_ROOT / "campaigns/overnight-mac/omlx_packed_attn_vs_app_shipped.json").read_text(encoding="utf-8"))
     mlx_idle = json.loads((REPO_ROOT / "campaigns/overnight-mac/mlx-serve-quant/independent_ab_idle.json").read_text(encoding="utf-8"))
 
     def _pct(a: float, b: float) -> float:
@@ -343,10 +355,12 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
         anchor = "start" if delta >= 0 else "end"
         parts.append(f'<text x="{tx:.1f}" y="{by+14}" text-anchor="{anchor}" font-size="10.1" font-weight="700" fill="{col}" font-family="{FONT_MONO}">{delta:+.1f}%</text>')
 
-    # Right: Honest Outcomes Card Stack (Basalt Rejected, oMLX 2.06x, MLX 95.5% ceiling)
+    # Right: Honest Outcomes Card Stack (Basalt Rejected, oMLX qL=64 vs qL=2048, MLX 95.5% ceiling)
     rx, ry, rw, rh = 580, 98, 504, 282
     parts.append(f'<text x="{rx}" y="{ry-12}" font-size="13" font-weight="700" fill="#0f172a">Gate Decisions Across Engines (Windows &amp; macOS)</text>')
     parts.append(f'<rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>')
+    sp_q64 = omlx_app["speedup_vs_app_shipped"]["geomean_q64_packed"]
+    sp_q2k = omlx_app["speedup_vs_app_shipped"]["geomean_q2048_unpacked"]
     cards = [
         (
             "Windows Basalt (95B MoE Sparse Attn)",
@@ -356,11 +370,11 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
             f"Full-model E2E: tg_conv {basalt['stock_mean']['tg_conv_tok_s']}->{basalt['candidate_mean']['tg_conv_tok_s']} ({_pct(basalt['stock_mean']['tg_conv_tok_s'], basalt['candidate_mean']['tg_conv_tok_s']):+.1f}%), tg_prose {basalt['stock_mean']['tg_prose_tok_s']}->{basalt['candidate_mean']['tg_prose_tok_s']} ({_pct(basalt['stock_mean']['tg_prose_tok_s'], basalt['candidate_mean']['tg_prose_tok_s']):+.1f}%)",
         ),
         (
-            "Mac M3 Ultra oMLX (DeepSeek-V4.1 Sparse Attn)",
-            "#0f766e",
-            "VERIFIED 1.81x",
-            f"In-engine dispatch: {omlx_ab['geomean_stock_us']:.1f} -> {omlx_ab['geomean_patched_us']:.1f} us ({omlx_ab['geomean_speedup_x']:.3f}x)",
-            "Exact BK=64 rounding: 3/3 upstream oracle PASS (rel_l2=1.6e-5..5.8e-5)",
+            "Mac oMLX (DeepSeek-V4.1, vs shipped 0.8.10)",
+            "#b45309",
+            "KERNEL ONLY / FLAT PREFILL",
+            f"qL=64 packed: {sp_q64:.3f}x | qL=2048 prefill: {sp_q2k:.3f}x (5x A/B)",
+            "3/3 rounding PASS (rel_l2<=9.5e-5); decode<=8 uses fused_attention.py (not E2E)",
         ),
         (
             "Mac M3 Ultra Upstream MLX (affine_qmv_fast)",
@@ -372,12 +386,14 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
     ]
     for i, (title, col, badge, line1, line2) in enumerate(cards):
         cy = ry + 14 + i * 86
+        badge_w = 152 if len(badge) > 18 else 118
+        badge_x = rx + rw - 24 - badge_w
         parts.append(f'<rect x="{rx+12}" y="{cy}" width="{rw-24}" height="74" rx="6" fill="#ffffff" stroke="{col}" stroke-width="1.6"/>')
-        parts.append(f'<text x="{rx+24}" y="{cy+21}" font-size="12" font-weight="700" fill="#0f172a">{_esc(title)}</text>')
-        parts.append(f'<rect x="{rx+rw-142}" y="{cy+8}" width="118" height="19" rx="4" fill="{col}"/>')
-        parts.append(f'<text x="{rx+rw-83}" y="{cy+21}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">{_esc(badge)}</text>')
+        parts.append(f'<text x="{rx+24}" y="{cy+21}" font-size="11.6" font-weight="700" fill="#0f172a">{_esc(title)}</text>')
+        parts.append(f'<rect x="{badge_x}" y="{cy+8}" width="{badge_w}" height="19" rx="4" fill="{col}"/>')
+        parts.append(f'<text x="{badge_x + badge_w/2:.1f}" y="{cy+21}" text-anchor="middle" font-size="8.8" font-weight="700" fill="#ffffff">{_esc(badge)}</text>')
         parts.append(f'<text x="{rx+24}" y="{cy+44}" font-size="10.4" fill="#334155" font-family="{FONT_MONO}">{_esc(line1)}</text>')
-        parts.append(f'<text x="{rx+24}" y="{cy+61}" font-size="10" fill="#64748b">{_esc(line2)}</text>')
+        parts.append(f'<text x="{rx+24}" y="{cy+61}" font-size="9.8" fill="#64748b">{_esc(line2)}</text>')
 
     parts.append(
         f'<text x="36" y="{h-18}" font-size="10.4" fill="#64748b">'
