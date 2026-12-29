@@ -57,7 +57,7 @@ tolerances, missing boundary shapes, or timing loopholes. Rejections trigger aut
 kf run --profile profiles/local/my-machine.yaml --adapter profiles/local/adapters/<engine>.yaml
 ```
 
-KernelForge runs `RalphLoop` or `FlameChase` with fresh context each round, checks every candidate through the
+KernelForge runs `--mode iterative` (single agent) or `--mode alternating` (two alternating roles) with fresh context each round, checks every candidate through the
 5-stage `IsolatedJudge`, promotes winners into `kernel_to_engine` (`Intake -> Pilot -> Compare -> Land`), verifies
 `pdl_gate`, `tree_audit`, `kl_diff_gate` (preserving full thinking and zero truncation), and `vram_gate`, and
 either lands the reversible feature-flagged commit or rolls back cleanly while logging the lesson to

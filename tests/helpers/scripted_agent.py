@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic scripted agent backend for automated tests."""
+"""Deterministic scripted agent backend strictly for automated tests."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from kernelforge.config.models import AgentRoleSpec
 
 @dataclass(frozen=True)
 class MockCall:
-    """Recorded metadata for a single MockBackend turn."""
+    """Recorded metadata for a single scripted test turn."""
 
     index: int
     prompt: str
@@ -41,7 +41,7 @@ MockHandler = Callable[[MockCall], MockReply]
 
 
 class MockBackend(AgentBackend):
-    """Deterministic backend returning scripted replies or invoking a handler."""
+    """Test-only backend returning scripted replies or invoking a handler."""
 
     def __init__(
         self,
@@ -49,7 +49,7 @@ class MockBackend(AgentBackend):
         *,
         handler: MockHandler | None = None,
         default_reply: MockReply | None = None,
-        name: str = "mock",
+        name: str = "scripted",
     ) -> None:
         super().__init__(name=name)
         self._replies: list[MockReply] = list(replies or [])
@@ -58,10 +58,10 @@ class MockBackend(AgentBackend):
         self.calls: list[MockCall] = []
 
     @classmethod
-    def from_spec(cls, spec: AgentRoleSpec, name: str = "mock") -> MockBackend:
+    def from_spec(cls, spec: AgentRoleSpec, name: str = "scripted") -> MockBackend:
         return cls(
-            default_reply=AgentTurnResult(text="mock response", status="SUCCESS", exit_code=0),
-            name=name or spec.model or "mock",
+            default_reply=AgentTurnResult(text="scripted test response", status="SUCCESS", exit_code=0),
+            name=name or spec.model or "scripted",
         )
 
     def push(self, reply: MockReply) -> None:
@@ -100,7 +100,7 @@ class MockBackend(AgentBackend):
             raw_reply = self._default_reply
         else:
             raise RuntimeError(
-                f"MockBackend {self.name!r} exhausted scripted replies on call #{call.index}"
+                f"Scripted test backend {self.name!r} exhausted replies on call #{call.index}"
             )
 
         elapsed = time.monotonic() - t0
@@ -109,12 +109,12 @@ class MockBackend(AgentBackend):
             if result.duration_s == 0.0:
                 result.duration_s = elapsed
             if result.conversation_id is None:
-                result.conversation_id = f"mock-{self.name}-{call.index}"
+                result.conversation_id = f"test-{self.name}-{call.index}"
         elif isinstance(raw_reply, dict):
             result = AgentTurnResult(
                 text=json.dumps(raw_reply),
                 structured_output=raw_reply,
-                conversation_id=f"mock-{self.name}-{call.index}",
+                conversation_id=f"test-{self.name}-{call.index}",
                 status="SUCCESS",
                 usage={"input_tokens": len(prompt.split()), "output_tokens": 16, "thinking_tokens": 8},
                 duration_s=elapsed,
@@ -126,7 +126,7 @@ class MockBackend(AgentBackend):
             result = AgentTurnResult(
                 text=text,
                 structured_output=parsed,
-                conversation_id=f"mock-{self.name}-{call.index}",
+                conversation_id=f"test-{self.name}-{call.index}",
                 status="SUCCESS",
                 usage={"input_tokens": len(prompt.split()), "output_tokens": len(text.split()), "thinking_tokens": 8},
                 duration_s=elapsed,

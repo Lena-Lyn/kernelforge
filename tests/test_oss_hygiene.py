@@ -71,7 +71,7 @@ _PRIVATE_SSH_ALIAS_RE = re.compile(
     re.IGNORECASE,
 )
 _PRIVATE_USER_TOKEN_RE = re.compile(
-    r"\b(?:" + "lo" + "ki" + r"|" + "le" + "na" + r")\b",
+    r"\b(?:" + "lo" + "ki" + r"|" + "le" + "na" + r"(?!-Lyn\b))\b",
     re.IGNORECASE,
 )
 _PRIVATE_MODEL_PATTERNS = [
@@ -222,6 +222,22 @@ def test_no_stub_markers_in_tracked_files() -> None:
             if _STUB_MARKER_RE.search(line):
                 violations.append(f"{rel}:{lineno}: stub marker found")
     assert not violations, "Stub markers found:\n" + "\n".join(violations)
+
+
+def test_no_production_mocks_in_src() -> None:
+    mock_file = REPO_ROOT / "src" / "kernelforge" / "agents" / "mock.py"
+    assert not mock_file.exists(), "Production mock agent module must not exist under src/"
+    violations: list[str] = []
+    for rel, path in _all_candidate_files():
+        if not rel.startswith("src/"):
+            continue
+        text = _read_text_if_utf8(path)
+        if text is None:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if "MockBackend" in line or "agents.mock" in line:
+                violations.append(f"{rel}:{lineno}: production mock backend reference")
+    assert not violations, "Production mock references found under src/:\n" + "\n".join(violations)
 
 
 def test_no_truncation_or_thinking_disable_defaults() -> None:

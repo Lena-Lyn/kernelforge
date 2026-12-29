@@ -11,9 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from tests.helpers.scripted_agent import MockBackend
 
 from kernelforge.agents.agy import AgyBackend
-from kernelforge.agents.mock import MockBackend
 from kernelforge.config.models import (
     AgentRoleSpec,
     CampaignSpec,
@@ -135,9 +135,9 @@ def _make_profile_and_adapter(tmp_path: Path) -> tuple[MachineProfile, EngineAda
         memory_dir=str(tmp_path / "memory"),
         campaigns_dir=str(tmp_path / "campaigns"),
         agents={
-            "architect": AgentRoleSpec(backend="mock", model="mock-arch"),
-            "optimizer": AgentRoleSpec(backend="mock", model="mock-opt"),
-            "reviewer": AgentRoleSpec(backend="mock", model="mock-rev"),
+            "architect": AgentRoleSpec(backend="openai_compat", model="test-arch", base_url="http://127.0.0.1:1/v1"),
+            "optimizer": AgentRoleSpec(backend="openai_compat", model="test-opt", base_url="http://127.0.0.1:1/v1"),
+            "reviewer": AgentRoleSpec(backend="openai_compat", model="test-rev", base_url="http://127.0.0.1:1/v1"),
         },
     )
     adapter = EngineAdapterSpec(

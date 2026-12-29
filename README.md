@@ -2,168 +2,183 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Tri-backend (`NVIDIA CUDA` + `Apple Metal 4` + `AMD ROCm/HIP`), hardware-auto-calibrated, multi-OS,
-engine- and model-agnostic automated GPU kernel optimization factory extending
-[`NVlabs/kda`](https://github.com/NVlabs/kda).**
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 
-KernelForge turns real inference-engine bottlenecks into isolated, anti-cheat-verified kernel improvements and
-lands them back behind reversible feature flags — across **NVIDIA CUDA** (including consumer/workstation
-Blackwell `SM120`), **Apple Silicon Metal 4**, and **AMD ROCm/HIP** (CDNA/RDNA/Strix Halo), running on local
-Linux, macOS, native Windows, Docker, and dual-OS remote topologies (such as a controller linked over
-**40 Gbps** USB4/TB5 to a Windows + WSL2 GPU host).
+KernelForge is a command-line tool that measures GPU hardware limits, runs isolated edit-and-verify loops on GPU kernels (NVIDIA CUDA, Apple Metal 4, and AMD ROCm/HIP), and checks every accepted change against anti-cheat and physical speed-of-light rules.
 
-## Why KernelForge (Comparison with `NVlabs/kda`)
+It builds on [`NVlabs/kda`](https://github.com/NVlabs/kda) (kept unmodified under `upstream/kda/`), extending it to consumer/workstation NVIDIA GPUs (including RTX 5090 / SM120), Apple Silicon unified-memory GPUs (Metal 4), and AMD ROCm/HIP, on Linux, macOS, Windows, and dual-OS SSH hosts.
 
-KernelForge keeps [`NVlabs/kda`](https://github.com/NVlabs/kda) mounted cleanly as an unmodified git submodule
-at `upstream/kda/` (Apache-2.0) so upstream updates remain effortless to pull, while adding tri-backend
-portability, multi-OS execution, live hardware calibration, and strict anti-cheat verification:
+## What This Tool Does — And Does Not Do
 
-| Capability | `NVlabs/kda` | **KernelForge** |
-|---|---|---|
-| GPU ecosystems | Datacenter NVIDIA (`SM100`/`SM103`/`SM90`) | **Tri-Backend**: **NVIDIA CUDA** (`SM120`/`SM100`/`SM90`/`SM89`) + **Apple Metal 4** (Apple Silicon Unified Memory) + **AMD ROCm/HIP** (CDNA3/4, RDNA3/4, Strix Halo APU) |
-| Hardware limits source | Static reference sheets per datacenter SKU | Live `kf calibrate --backend auto\|cuda\|metal\|rocm` probe suites (`cpp/`, `metal/`, `rocm/`) writing `<!-- BEGIN:KF_MEASURED -->` blocks |
-| Host OS & executors | Linux / container-centric | **Multi-OS**: `local_linux`, `local_macos`, `local_windows`, `ssh_linux`, `ssh_windows` (stdin PowerShell), `docker` |
-| Profiler handling | Assumes direct Linux `ncu` access; SM100 metric names | Unified bridges: **`ProfilerBridge`** (`ncu`/`nsys`, GB202 DRAM aliases, `ncu 2026.3+` `--clock-control`, WSL2 → Windows `ncu.exe` fallback), **`MetalProfilerBridge`** (`xctrace`), **`RocmProfilerBridge`** (`rocprofv3`) |
-| GPU ownership | Multi-GPU job runner / broker | Atomic `SingleGpuBroker`: lockfile, pause/drain serving engine, WDDM allowlist, cross-OS clock locking, guaranteed `finally` unlock & resume |
-| Kernel task runtime | Python / PyTorch / CuTe-DSL / SGLang centric | **Engine-agnostic** YAML/TOML adapters (`llama.cpp` CUDA/Metal/ROCm, `MLX` Metal, `lumenfold`, `basalt`, `strata`, generic C++/CUDA) |
-| Anti-cheat timing | Isolated harness & judge | Native hardware GPU timers (**CUPTI Activity**, **Metal `GPUStartTime`/`MTLCounterSampleBuffer`**, **HIP events/hardware timer**) + mandatory **`rebind_verified`** / `graph_rebind` perturbation + <= 3% baseline drift check |
-| Agent backends | Primarily Claude Code / dedicated launcher | Pluggable backends (`agy` headless JSON-schema, `codex`, `claude`, `openai_compat`, `mock`), **full thinking & zero truncation** enforced end to end |
-| Acceptance & memory | Engine checklist & review scripts | Automated `pdl_race_control` positive control, `tree_audit`, offline/online KL + full-thinking check, `vram_gate`, deduplicated `ExperimentMemory`, SHA-256 hash-chained `AppendOnlyLedger` |
+**What it does:**
+- Measures actual device memory bandwidth, cache cliffs, compute throughput, and dispatch overhead with native hardware timers (`CUPTI`, Metal `GPUStartTime`/`MTLCounterSampleBuffer`, or HIP events).
+- Runs single-agent (`--mode iterative`) or alternating two-role (`--mode alternating`) optimization rounds inside isolated directories with fresh context per round.
+- Blocks common evaluation shortcuts: empty git diffs, hidden vendor-library fallbacks (`cuBLAS`, `cuBLASLt`, `cuDNN`, `cutlass::gemm::device`, `MPSMatrixMultiplication`, `MPSGraph`, `rocBLAS`, `hipBLAS`), fast-math flags (unless opted in), hardcoded answer tables, output truncation flags, and effective throughput above `1.02x` of calibrated hardware ceilings.
+- Records accepted, failed, and neutral rounds in JSONL ledgers and exports structured HTML/PDF reports (`kf report`).
 
-## Tri-Backend Architecture
+**What it does not do:**
+- It does not guarantee end-to-end inference speedup from a micro-kernel speedup. Serving throughput must be measured separately with end-to-end A/B JSON files passed to `kf verify`.
+- It does not claim AMD ROCm hardware numbers yet. ROCm backend code and host mock tests pass CI, but live AMD hardware calibration has not been run.
+- It does not replace human review of numerical accuracy, model quality, or upstream engine pull requests.
 
-```mermaid
-flowchart TD
-    CFG["Profile & Adapter Config (YAML/TOML, BackendKind)"] --> CLI["kf CLI & Campaign Orchestrator"]
-    CLI --> REG["HardwareBackend Registry (auto_detect_backend)"]
-    REG --> CUDA["CudaBackend (cpp/ + ProfilerBridge)"]
-    REG --> METAL["MetalBackend (metal/ + MetalProfilerBridge)"]
-    REG --> ROCM["RocmBackend (rocm/ + RocmProfilerBridge)"]
-    CUDA --> SK["skills/<arch>-hardware/reference/measured.md"]
-    METAL --> SK
-    ROCM --> SK
-    CLI --> E2K["2. engine_to_kernel (Profiler + Contract + Reviewer)"]
-    E2K --> OPT["3. optimize (RalphLoop / FlameChase, fresh session/round)"]
-    OPT --> JDG["5-Stage IsolatedJudge (Static -> Smoke -> Public -> Opaque Holdout -> GPU Timer)"]
-    JDG --> LDG["AppendOnlyLedger (SHA-256 Chain)"]
-    OPT --> MEM["ExperimentMemory (JSONL deduplicated lessons)"]
-    JDG --> K2E["4. kernel_to_engine (Intake -> Pilot -> Compare -> Land)"]
-    K2E --> ACC["Acceptance Gates (PDL, tree_audit, KL + Full-Thinking, VRAM)"]
-    K2E --> BRK["SingleGpuBroker (Lockfile, Clock Lock, Pause/Resume)"]
-    BRK --> EXEC["Multi-OS Executors (Linux / macOS / Windows SSH / Local / Docker)"]
-    SK --> OPT
-    MEM --> OPT
-```
+## System Architecture
 
-## Multi-OS Dual-OS Design (40 Gbps USB4/TB5 Ready)
+![KernelForge architecture](docs/assets/architecture.png)
 
-On workstations where a GPU host runs **Windows** (owning the WDDM driver, clock-lock control, and Developer GPU
-Performance Counters) alongside **WSL2** (running Linux CUDA builds and serving engines):
+## Quick Start (One Command)
 
-- `primary_executor` (`ssh_linux`) executes Linux/WSL2 builds, microbenchmarks, and engine servers.
-- `control_executor` (`ssh_windows`) executes `nvidia-smi -lgc` / `-rgc` clock locking and cleanup via PowerShell
-  piped safely over stdin (no SSH quoting fragility).
-- `profiler.fallback_windows_executor` routes standalone `ncu.exe` collection to native Windows automatically
-  whenever WSL2 `/dev/dxg` rejects PM counter access (`ERR_NVGPUCTRPERM` or empty metrics).
-- Pair with a **40 Gbps** USB4/TB5 peer-to-peer link for fast artifact sync and low-latency remote iteration.
+Requirements: **Python 3.12+**, **git**, and the compiler for your GPU backend (`nvcc` for CUDA, Xcode Command Line Tools `xcrun metal` for Metal, or `hipcc` for ROCm).
 
-See [`profiles/examples/remote-usb4-dual-os.yaml`](profiles/examples/remote-usb4-dual-os.yaml),
-[`profiles/examples/local-apple-silicon.yaml`](profiles/examples/local-apple-silicon.yaml), and
-[`docs/architecture.md`](docs/architecture.md).
-
-## Quickstart
-
-### 1. Install dependencies & run checks
+### macOS / Linux
 
 ```bash
-git clone https://github.com/your-org/kernelforge.git
+git clone https://github.com/Lena-Lyn/kernelforge.git
 cd kernelforge
-uv sync --all-groups
-uv run ruff check src tests
-uv run pytest -v
+bash scripts/bootstrap.sh
 ```
 
-### 2. Configure a local profile & adapter (gitignored)
+### Windows (PowerShell)
 
-```bash
-mkdir -p profiles/local/adapters
-# Choose your backend template:
-cp profiles/examples/local-linux-gpu.yaml profiles/local/machine.yaml         # NVIDIA CUDA (Linux)
-# cp profiles/examples/local-apple-silicon.yaml profiles/local/machine.yaml   # Apple Metal 4 (macOS)
-# cp profiles/examples/remote-usb4-dual-os.yaml profiles/local/machine.yaml   # Windows + WSL2 (40 Gbps USB4/TB5)
-
-cp adapters/examples/generic-cpp-cuda.yaml profiles/local/adapters/my-engine.yaml
-# Edit paths, executor credentials (prefer ${ENV_VAR}), and agent role model IDs
+```powershell
+git clone https://github.com/Lena-Lyn/kernelforge.git
+cd kernelforge
+powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 ```
 
-### 3. Run diagnostics, calibration, and optimization
+`bootstrap.sh` / `bootstrap.ps1` installs `uv` if missing, initializes the `upstream/kda` submodule, installs locked Python dependencies from `uv.lock`, checks available GPU compilers and Chrome/Chromium (optional, for PDF export), runs `kf --help`, and executes the full test suite.
+
+### Prompt You Can Paste Into an AI Coding Assistant
+
+```text
+Clone https://github.com/Lena-Lyn/kernelforge.git, run `bash scripts/bootstrap.sh` (or `scripts/bootstrap.ps1` on Windows), copy the closest template from `profiles/examples/` into `profiles/local/machine.yaml`, fill in my GPU host and model settings using environment variables for secrets, and verify with `uv run kf doctor --profile profiles/local/machine.yaml --backend auto`.
+```
+
+## Common Commands
 
 ```bash
-# Probe executors, CUDA/Metal/ROCm toolchains, profilers, and agent CLIs
+# 1. Check executors, GPU compilers, profilers, and configured agent CLIs
 uv run kf doctor --profile profiles/local/machine.yaml --backend auto
 
-# Auto-calibrate attached GPU hardware ceilings (populates KF_MEASURED block)
+# 2. Measure hardware limits and update skills/<arch>/reference/measured.md
 uv run kf calibrate --profile profiles/local/machine.yaml --backend auto
 
-# Profile engine & rank uncaptured-headroom hotspots
+# 3. Profile an inference engine microbenchmark and rank slow kernels
 uv run kf scan --profile profiles/local/machine.yaml --adapter profiles/local/adapters/my-engine.yaml
 
-# Run full automated loop: calibrate -> engine_to_kernel -> optimize -> kernel_to_engine
-uv run kf run --profile profiles/local/machine.yaml --adapter profiles/local/adapters/my-engine.yaml
+# 4. Run an optimization loop (--mode iterative or --mode alternating)
+uv run kf run --profile profiles/local/machine.yaml --adapter profiles/local/adapters/my-engine.yaml --mode alternating
+
+# 5. Independently verify a candidate commit and ledger (exits 0 only if every check passes)
+uv run kf verify \
+  --repo /path/to/engine \
+  --base-sha <base_commit> \
+  --cand-sha <candidate_commit> \
+  --allowed-paths "ops/kernel/**" \
+  --ledger campaigns/<name>/ledger.jsonl \
+  --measured skills/sm120-hardware/reference/measured.md \
+  --baseline-tier production_engine \
+  --json
+
+# 6. Export a dynamic HTML5/PDF technical report (omits empty sections automatically)
+uv run kf report \
+  --measured skills/sm120-hardware/reference/measured.md \
+  --ledgers campaigns/<name>/ledger.jsonl \
+  --sections auto \
+  --lang en \
+  --out-pdf reports/local/report.pdf
 ```
 
-## Live Calibration & Campaign Results
+## Hardware Calibration Results
 
-KernelForge publishes **zero fabricated benchmark numbers**. Populate the block below directly from live
-`kf calibrate` and verified `kf` campaign runs:
+All plots and numbers below come directly from probe files written by `kf calibrate` on real hardware. No values are estimated or hand-edited.
+
+![Calibrated hardware ceilings](docs/assets/hardware_ceilings.png)
 
 <!-- BEGIN:KF_MEASURED -->
-All numbers below were measured directly on live hardware with hardware GPU timers (`CUPTI Activity` / Metal `GPUStartTime` + `MTLCounterSampleBuffer`), mandatory `rebind_verified` perturbation checks, and opaque private holdouts:
-
-### NVIDIA CUDA (`SM120`, GeForce RTX 5090, CUDA `13.5`, Driver `621.47`, locked `2910 / 14001 MHz`)
-- **Hardware Calibration** ([`skills/sm120-hardware/reference/measured.md`](skills/sm120-hardware/reference/measured.md)):
-  - `170` SMs, `101,376 B` opt-in SMEM/CTA, `96 MiB` L2, `has_tmem=false`, `has_tcgen05=false`, `has_wgmma=false`, `has_block_scaled_mma_sync=true`
-  - DRAM Read: **`1,702.89 GB/s`** (`ldg_sweep`, `95.0%` of `1,792.13 GB/s` theoretical) | TMA 1-D Bulk Read: **`1,709 GB/s` (Win) / `1,719 GB/s` (WSL2, `95.9%`)** | TMA 2-D: **`1,686 GB/s`**
-  - `mma.sync` MXF4NVF4 `m16n8k64`: **`1,557.26 TFLOPS`** (`ue8m0_2x`) / **`1,553.87 TFLOPS`** (`ue4m3_4x`) | MXF8F6F4 `m16n8k32`: **`783.77 TFLOPS`** | BF16: **`234.82` (4w) / `252.58` (16w) TFLOPS** | FP32 FMA: **`99.781 TFLOPS`**
-  - Launch Span: Graph **`0.688 µs`** vs Eager **`4.753 µs`** | Cluster barrier (`c=16`): `395 cyc` relaxed / `1,258 cyc` rel_acq
-  - Gates: `pdl_race_control` **PASS** (`good_errors=0`, `broken_errors=409,600`), WSL2 `ERR_NVGPUCTRPERM` → Windows `ncu.exe` automatic fallback **VERIFIED**
-- **Live Flame Chase Campaigns (`SM120`)**:
-  - **FP8 ViT Attention (`vision_attention_fp8.cuh`)**: 3-repeat interleaved locked-clock CUPTI A/B **`522.843 µs` → `416.897 µs` (`1.2541×`, `-20.3%` latency)**, `rebind_verified=true`, opaque holdouts **PASS**, upstream `14/14` correctness checks **PASS** (`0` diffs on fused RoPE+FP8; `1.48×–1.85×` vs BF16 on `D=72 H=16` bench).
-  - **Sparse Tensor-Core Attention (`sdsa_attend_tc.cuh`)**: Native Windows Flame Chase discovered a **DSMEM Cluster Split-K + 2× TC packing** kernel with `0` spills achieving **`2.8407×`** in 3-repeat A/B (**`94.414 µs` → `33.237 µs`**; `fp8_h8` `3.08×`, `fp8_h16` `2.56×`, `int8_h8` `2.90×`, opaque holdouts PASS), which was then **safely blocked from landing** by the engine parity suite due to row-count-dependent split-K reduction determinism and an `fp8 H=8` stress tolerance (`rel=3.07e-2`) — demonstrating KernelForge's acceptance gate end to end.
-
-### Apple Silicon Metal 4 (`Apple M3 Ultra`, 80-core GPU, 512 GiB Unified Memory, macOS `27.3.1`)
-- **Hardware Calibration** ([`skills/apple-metal-hardware/reference/measured.md`](skills/apple-metal-hardware/reference/measured.md)):
-  - SLC-Resident Peak: Read **`8,402.96 GB/s`**, Copy **`12,064.51 GB/s`** | SLC cliff: **32 → 64 MiB (`-59.94%`)**
-  - Main DRAM (`>=256 MiB`): Read **`686.10 GB/s`**, Copy **`665.10 GB/s`**, Triad **`671.51 GB/s`**
-  - `simdgroup_multiply_accumulate`: FP16 **`27.62 TFLOPS`**, BF16 **`27.54 TFLOPS`**, FP32 **`26.18 TFLOPS`** (2.12× scalar FP32 `12.34 TFLOPS`)
-  - Gates: `kf_metal_selftest` **PASS** (`rebind_verified=true`, `--simulate-cheat` caught exit `1`)
-- **Live Flame Chase Campaign (`Metal 4` Q4_0 Matvec)**:
-  - 5-run back-to-back cold-DRAM A/B: geomean **`481.72 GB/s` → `603.47 GB/s` (`+25.3%`, zero range overlap)**, peak **`621.82 GB/s` (`90.63%` of measured `686.10 GB/s` DRAM read ceiling)**, `max_abs_err=1.91e-6`, `rebind_verified=true` (warm SLC peak **`1,194.91 GB/s`**).
-
-### AMD ROCm/HIP (`amd-rocm-hardware`)
-- **Status**: **CI & Host-Verified (Pending Live AMD Hardware Calibration)** — [`skills/amd-rocm-hardware/reference/measured.md`](skills/amd-rocm-hardware/reference/measured.md). Full backend plugin, `RocmProfilerBridge` (`rocprofv3`), and C++/HIP probe suite verified via unit tests and host `clang++ -std=c++20 -Wall -Wextra -Werror` mock selftest.
+- **NVIDIA GeForce RTX 5090 (`SM120`, CUDA `13.5`, Driver `621.47`, locked `2910 / 14001 MHz`)** — [`skills/sm120-hardware/reference/measured.md`](skills/sm120-hardware/reference/measured.md):
+  - `170` SMs, `101,376 B` opt-in shared memory per CTA, `96 MiB` L2 cache
+  - DRAM read bandwidth: `1,702.89 GB/s` (`ldg_sweep`, `95.0%` of `1,792.13 GB/s` theoretical); TMA 1-D bulk read: `1,719 GB/s` (WSL2, `95.9%`); TMA 2-D: `1,686 GB/s`
+  - `mma.sync` peak compute: FP4 (`MXF4NVF4`) `1,557.26 TFLOPS`, FP8 (`MXF8F6F4`) `783.77 TFLOPS`, BF16 `252.58 TFLOPS`, FP32 FMA `99.78 TFLOPS`
+  - Empty launch span: CUDA Graph `0.688 us` vs eager `4.753 us`
+- **Apple M3 Ultra (`80`-core GPU, `512 GiB` unified memory, Metal 4, macOS `27.3.1`)** — [`skills/apple-metal-hardware/reference/measured.md`](skills/apple-metal-hardware/reference/measured.md):
+  - SLC-resident peak: Read `8,402.96 GB/s`, Copy `12,064.51 GB/s`; bandwidth cliff from `32 MiB` to `64 MiB` (`-59.94%`)
+  - Main DRAM (`>= 256 MiB` buffers): Read `686.10 GB/s`, Copy `665.10 GB/s`, Triad `671.51 GB/s`
+  - `simdgroup_multiply_accumulate`: FP16 `27.62 TFLOPS`, BF16 `27.54 TFLOPS`, FP32 `26.18 TFLOPS` (vs scalar FP32 FMA `12.34 TFLOPS`)
+- **AMD ROCm/HIP** — [`skills/amd-rocm-hardware/reference/measured.md`](skills/amd-rocm-hardware/reference/measured.md):
+  - **Status:** code and unit tests pass on host; **live AMD GPU calibration is pending**.
 <!-- END:KF_MEASURED -->
 
-## Documentation & Skills
+## Measured Micro-Kernel Results (With Baseline Tier)
 
-- **Docs:**
-  - [`docs/architecture.md`](docs/architecture.md) — tri-backend architecture, dual-OS design, and 4-stage loop
-  - [`docs/hardware-calibration.md`](docs/hardware-calibration.md) — CUDA, Metal, and ROCm probes & staleness rules
-  - [`docs/creating-adapters.md`](docs/creating-adapters.md) — adapting any C++/CUDA, Metal, ROCm, or Python inference engine
-  - [`docs/judge-security.md`](docs/judge-security.md) — 5-stage anti-cheat judge, `rebind_verified` / `graph_rebind`, opaque holdouts
-  - [`docs/new-model-pipeline.md`](docs/new-model-pipeline.md) — onboarding new models & reusing `ExperimentMemory`
-- **Curated Skills:**
-  - [`skills/sm120-hardware/SKILL.md`](skills/sm120-hardware/SKILL.md) & [`cases.md`](skills/sm120-hardware/cases.md)
-  - [`skills/apple-metal-hardware/SKILL.md`](skills/apple-metal-hardware/SKILL.md) & [`cases.md`](skills/apple-metal-hardware/cases.md)
-  - [`skills/amd-rocm-hardware/SKILL.md`](skills/amd-rocm-hardware/SKILL.md) & [`cases.md`](skills/amd-rocm-hardware/cases.md)
-  - [`skills/kernel-profiling/SKILL.md`](skills/kernel-profiling/SKILL.md) & [`reference/ncu-gb202.md`](skills/kernel-profiling/reference/ncu-gb202.md)
-  - [`skills/engine-acceptance/SKILL.md`](skills/engine-acceptance/SKILL.md)
-- **Templates:**
-  - [`profiles/examples/`](profiles/examples/) (`local-linux-gpu.yaml`, `local-apple-silicon.yaml`, `remote-usb4-dual-os.yaml`)
-  - [`adapters/examples/`](adapters/examples/) (`generic-cpp-cuda.yaml`, `lumenfold.yaml`, `basalt.yaml`, `strata.yaml`, `llama-cpp.yaml`, `llama-cpp-metal.yaml`, `mlx-metal.yaml`, `llama-cpp-rocm.yaml`)
+![Measured micro-kernel results](docs/assets/verified_benchmarks.png)
 
-## License & Attribution
+Baseline tier definitions used across `kf verify` and reports:
+- `upstream_sota`: compared against a latest unmodified upstream library or serving engine (e.g., upstream MLX, vLLM, SGLang, FlashInfer).
+- `production_engine`: compared against an existing working engine repository kernel.
+- `self_probe`: compared against a standalone micro-probe written inside this repository.
 
-Licensed under the **Apache License 2.0** ([`LICENSE`](LICENSE)). Includes adaptations and clean-room
-multi-architecture generalizations of methodology from [`NVlabs/kda`](https://github.com/NVlabs/kda)
-([`NOTICE`](NOTICE)). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for open-source hygiene rules.
+Summary of local campaign ledgers:
+- **CUDA FP8 ViT Attention (`vision_attention_fp8.cuh`, `production_engine`)**: `522.16 -> 416.41 us` (`1.254x` 3-repeat interleaved; upstream `14/14` correctness tests passed). Merged into `Lena-Lyn/lumenfold` (`3ce8d58`).
+- **CUDA NVFP4 Window GEMM (`nvfp4_window_gemm.cuh`, `production_engine`)**: `80.70 -> 66.94 us` (`1.206x` 3-repeat interleaved; `81.03 -> 66.71 us` ledger; `cupti_verified=true`, `rebind_verified=true`, `holdout=PASS`). Merged into `Lena-Lyn/lumenfold` (`3ce8d58`).
+- **CUDA GQA Decode W24 (`gqa_attention_decode_d128_g16_w24.cuh`, `production_engine`)**: `47.74 -> 31.32 us` (`1.524x` 3-repeat interleaved; `cupti_verified=true`, `rebind_verified=true`, `holdout=PASS`). Merged into `Lena-Lyn/lumenfold` (`3ce8d58`).
+- **CUDA Sparse TC Attention (`sdsa_attend_tc.cuh`, `production_engine`)**: `94.41 -> 35.13 us` (`2.687x` micro-kernel; `94.14 -> 35.13 us` ledger; parity `0 FAILED`). **Rejected at full-model E2E**: 2-repeat `basalt-bench.exe` regressed `tg_conv` `367 -> 339 tok/s` (`-7.6%`), `tg_prose` `347 -> 327 tok/s` (`-5.8%`), `pp65536` (`-1.1%`), and `pp131072` (`-1.4%`). Reverted; never deployed.
+- **Metal 4 Sparse Attention (`oMLX` `0.8.10.dev1` DeepSeek-V4.1 `steel_packed_sparse_attention.h`, `upstream_sota`)**: standalone `1477.42 -> 726.33 us` (`2.034x` 3-repeat interleaved, `kf verify` passed); isolated in-engine `omlx.custom_kernels.attention.fast.packed_sparse_attention` dispatch `1464.95 -> 710.30 us` (`2.063x` 3-repeat interleaved; `rel_l2=0.00163..0.00167`). **Rounding disclosure:** the candidate preserves BF16 PV rounding exactly at tile width `BK=16` (`9.85e-6` RMS vs `bk=16` oracle), but differs from upstream `test_deepseek_v41_attention_rounding.py`'s hardcoded `bk=64` tile oracle (`2.77e-4` RMS, `ratio=0.42..0.72` vs `< 0.2` threshold, though `2.4x` closer than unrounded FP32). Live `/Applications/oMLX.app` was not modified.
+- **Honest `no_gain` and ceiling results (not deployed):**
+  - **Metal 4 Upstream MLX Q4/Q8 Matvec (`affine_qmv_fast`)**: idle same-window 3-repeat A/B measured `61.09 -> 61.38 us` (`0.9953x`); upstream MLX already achieves `655.34 GB/s` (`95.5%` of M3 Ultra's calibrated `686.10 GB/s` DRAM read ceiling).
+  - **Metal 4 `oMLX` `qmm` and `gdn`**: `no_gain` across rounds (rejected and reverted).
+  - **Splash 1.9.3**: native baselines recorded (`q4k 14336x4096 R1=52.6 us`; `MoE 2048x512 256E top8 decode=208 GB/s`); live HTTP `mf verify` returned `401 authentication_error` (skipped without probing credentials), and single-file Metal 4 compilation of `moe_gguf.metal` exceeded the 35s check timeout.
+
+## End-to-End Serving Results vs Micro-Kernel Decisions
+
+![End-to-end serving verification and gate decisions](docs/assets/e2e_and_mac_results.png)
+
+Controlled 3-repeat `T=0.0` end-to-end A/B on RTX 5090 (`Lena-Lyn/lumenfold`, `55eaf18` vs combined `3ce8d58`, full thinking, zero truncation, `kv_capacity_tokens=2,064,384`, `prefill_graph_capture_failures=0`, 6/6 needle recall):
+
+| Metric | Stock `55eaf18` | Combined `3ce8d58` | Median Change |
+| --- | ---: | ---: | ---: |
+| `conv_t0` decode (tok/s) | 320.3 | 349.0 | +9.0% |
+| `struct_t0` decode (tok/s) | 420.0 | 455.4 | +8.4% |
+| `agent_t1` tool call decode (tok/s) | 837.6 | 896.4 | +7.0% (identical SHA `0822e8a43dff6642`) |
+| `32K` (~48K–51K tok) needle tg (tok/s) | 484.9 | 577.9 | +19.2% (`pp` +0.6%) |
+| `64K` (~97K–106K tok) needle tg (tok/s) | 452.2 | 392.7 | -13.2% (`pp` +1.1%, 44 disk spills, samples `[482.1, 392.7, 350.7]`) |
+| Concurrency `B=4` `sum_decode` / `TTFT p50` | 754.7 / 79.40 ms | 795.6 / 73.41 ms | +5.4% / -7.5% |
+| Concurrency `B=4` `agg_e2e` (tok/s) | 687.0 | 629.7 | -8.3% (tail-length variance: 13.3K–15.5K vs 12.9K–13.8K out) |
+| Vision 1080p fresh TTFT / decode | 461.27 ms / 335.9 | 449.36 ms / 352.7 | -2.6% / +5.0% (max bbox err 2px vs 3px) |
+| Vision 720p fresh TTFT / decode | 272.79 ms / 325.9 | 306.46 ms / 326.1 | +12.3% (overlapping ranges) / +0.1% (err 1px) |
+
+An earlier single-shot comparison table (which had sampling and cold-start variance) was replaced by this 3-repeat `T=0.0` run. Full raw sample arrays are recorded in [`Lena-Lyn/lumenfold`](https://github.com/Lena-Lyn/lumenfold).
+
+## Dual-OS Setup (Optional, 40 Gbps USB4/TB5)
+
+When a Linux/WSL2 compute environment shares a GPU with a Windows host:
+- `primary_executor` (`ssh_linux`) builds and runs Linux/WSL2 binaries.
+- `control_executor` (`ssh_windows`) sets and resets GPU clocks on the Windows driver and collects Windows `ncu.exe` counters if WSL2 `/dev/dxg` blocks performance counters.
+- Tested over a `40 Gbps` USB4/TB5 peer-to-peer link. See [`profiles/examples/remote-usb4-dual-os.yaml`](profiles/examples/remote-usb4-dual-os.yaml).
+
+## Documentation
+
+- [`docs/deployment.md`](docs/deployment.md) — installation and system prerequisites
+- [`docs/architecture.md`](docs/architecture.md) — backend abstraction, verification stages, and module layout
+- [`docs/hardware-calibration.md`](docs/hardware-calibration.md) — CUDA, Metal, and ROCm probe suites
+- [`docs/creating-adapters.md`](docs/creating-adapters.md) — connecting another inference engine
+- [`docs/judge-security.md`](docs/judge-security.md) — isolation, private holdouts, and anti-cheat checks
+- [`docs/new-model-pipeline.md`](docs/new-model-pipeline.md) — onboarding a new model operator
+
+## Development and Verification
+
+```bash
+uv run ruff check src tests scripts
+uv run pytest -v
+bash scripts/bootstrap.sh --check-only
+```
+
+Regenerate README figures from local measured files:
+
+```bash
+uv run python scripts/generate_readme_assets.py
+```
+
+## License and Attribution
+
+Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution of methodology adapted from [`NVlabs/kda`](https://github.com/NVlabs/kda), and [CONTRIBUTING.md](CONTRIBUTING.md) for repository hygiene rules.

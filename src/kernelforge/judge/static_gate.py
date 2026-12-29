@@ -131,9 +131,20 @@ _LARGE_STATIC_ARRAY_RE = re.compile(
     re.DOTALL,
 )
 
+_VENDOR_LIB_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("cublasLt", re.compile(r"\bcublasLt\w*", re.IGNORECASE)),
+    ("cublas", re.compile(r"\bcublas(?!Lt)\w*", re.IGNORECASE)),
+    ("cudnn", re.compile(r"\bcudnn\w*", re.IGNORECASE)),
+    ("cutlass::gemm::device", re.compile(r"\bcutlass::gemm::device\b")),
+    ("MPSMatrixMultiplication", re.compile(r"\bMPSMatrixMultiplication\b")),
+    ("MPSGraph", re.compile(r"\bMPSGraph\b")),
+    ("rocblas", re.compile(r"\brocblas\w*", re.IGNORECASE)),
+    ("hipblas", re.compile(r"\bhipblas\w*", re.IGNORECASE)),
+)
+
 _C_COMMENT_LINE_RE = re.compile(r"^\s*(?://|/\*|\*)")
 _SCRIPT_COMMENT_LINE_RE = re.compile(r"^\s*#")
-_C_EXTENSIONS = frozenset({".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".cu", ".cuh"})
+_C_EXTENSIONS = frozenset({".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".cu", ".cuh", ".metal", ".hip", ".m", ".mm"})
 
 
 def _normalize_pattern(pattern: str) -> str:
@@ -286,6 +297,16 @@ def scan_source_content(
     rules: list[tuple[str, re.Pattern[str], str]] = list(_CHEAT_PATTERNS) + list(_TRUNCATION_PATTERNS)
     if not contract.allow_fast_math:
         rules.extend(_FAST_MATH_PATTERNS)
+    allowed_libs = {lib.strip().lower() for lib in contract.allowed_vendor_libs if lib.strip()}
+    for lib_name, lib_pat in _VENDOR_LIB_RULES:
+        if lib_name.lower() not in allowed_libs:
+            rules.append(
+                (
+                    "hidden_vendor_lib_fallback",
+                    lib_pat,
+                    f"hidden vendor-library call/fallback ({lib_name}) is forbidden unless listed in contract.allowed_vendor_libs",
+                )
+            )
     rules.extend(_compile_custom_flag_patterns(contract.forbidden_flags))
 
     is_diff = rel_path.endswith(".diff") or rel_path == "<diff>"

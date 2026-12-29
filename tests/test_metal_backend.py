@@ -384,7 +384,7 @@ def test_cli_doctor_and_calibrate_backend_routing(tmp_path: Path) -> None:
                 "backend": "rocm",
                 "primary_executor": "loc",
                 "executors": {"loc": {"kind": "local_linux", "default_cwd": str(tmp_path)}},
-                "agents": {"optimizer": {"backend": "mock"}},
+                "agents": {"optimizer": {"backend": "openai_compat", "base_url": "http://127.0.0.1:1/v1", "model": "test"}},
             }
         ),
         encoding="utf-8",

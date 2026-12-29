@@ -14,7 +14,6 @@ from kernelforge.agents.base import (
 )
 from kernelforge.agents.claude import ClaudeBackend
 from kernelforge.agents.codex import CodexBackend
-from kernelforge.agents.mock import MockBackend, MockCall
 from kernelforge.agents.openai_compat import OpenAiCompatBackend
 from kernelforge.config.models import AgentRoleSpec
 
@@ -29,8 +28,6 @@ def build_agent_backend(spec: AgentRoleSpec, name: str = "agent") -> AgentBacken
         return ClaudeBackend(spec=spec, name=name)
     if spec.backend == "openai_compat":
         return OpenAiCompatBackend(spec=spec, name=name)
-    if spec.backend == "mock":
-        return MockBackend.from_spec(spec=spec, name=name)
     raise ValueError(f"Unsupported agent backend {spec.backend!r} for role {name!r}")
 
 
@@ -40,8 +37,6 @@ __all__ = [
     "AgyBackend",
     "ClaudeBackend",
     "CodexBackend",
-    "MockBackend",
-    "MockCall",
     "OpenAiCompatBackend",
     "build_agent_backend",
     "extract_json_object",

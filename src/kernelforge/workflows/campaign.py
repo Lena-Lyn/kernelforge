@@ -107,7 +107,7 @@ def _build_optimizer(profile: MachineProfile, campaign: CampaignSpec, agents: di
             raise ValueError(f"Profile {profile.name!r} missing required role {role!r}")
         return build_agent_backend(spec, name=role)
 
-    if campaign.mode == "flame_chase":
+    if campaign.mode in ("flame_chase", "alternating"):
         first_name = "architect" if (agents and "architect" in agents) or "architect" in profile.agents else "first_chaser"
         second_name = "optimizer" if (agents and "optimizer" in agents) or "optimizer" in profile.agents else "second_chaser"
         return FlameChase(roles=[(first_name, _get(first_name)), (second_name, _get(second_name))])

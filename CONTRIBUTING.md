@@ -1,6 +1,6 @@
 # Contributing to KernelForge
 
-Thank you for helping improve KernelForge. Because KernelForge is an open-source GPU kernel optimization factory
+Thank you for helping improve KernelForge. Because KernelForge is an open-source GPU kernel optimization toolkit
 designed to run across heterogeneous machines, operating systems, engines, and models, contributions must follow
 the hygiene and engineering invariants below.
 

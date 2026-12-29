@@ -2,152 +2,183 @@
 
 [English](README.md) | **简体中文**
 
-**三后端统一架构（`NVIDIA CUDA` + `Apple Metal 4` + `AMD ROCm/HIP`）、硬件自动标定、多操作系统、引擎与模型无关的自动化 GPU 算子优化工厂，基于 [`NVlabs/kda`](https://github.com/NVlabs/kda) 工程方法论扩展构建。**
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 
-KernelForge 将真实推理引擎的算子瓶颈转化为相互隔离、具备反作弊验证的算子优化，并在通过全套验收门禁后以可逆特性开关（feature flag）合入主分支——统一支持 **NVIDIA CUDA**（含消费级/工作站 Blackwell `SM120`）、**Apple Silicon Metal 4** 与 **AMD ROCm/HIP**（CDNA/RDNA/Strix Halo APU），原生运行于本地 Linux、macOS、原生 Windows、Docker 及双系统远程拓扑（例如通过 **40 Gbps** USB4/TB5 直连 Windows + WSL2 GPU 主机）。
+KernelForge 是一个命令行工具，用于实测 GPU 硬件性能上限、在隔离目录中对 GPU 核函数（NVIDIA CUDA、Apple Metal 4、AMD ROCm/HIP）运行可回滚的自动修改与测试循环，并用独立的外部审计命令检查每次改动是否合规、是否违反物理带宽/算力上限。
 
-## 与 `NVlabs/kda` 的核心差异
+本项目基于 [`NVlabs/kda`](https://github.com/NVlabs/kda)（原样保留于 `upstream/kda/` 子模块）扩展而来，增加了对消费级/工作站 NVIDIA GPU（如 RTX 5090 / SM120）、Apple Silicon 统一内存（Metal 4）和 AMD ROCm/HIP 的支持，并兼容 Linux、macOS、Windows 以及双系统远程 SSH 环境。
 
-KernelForge 将 [`NVlabs/kda`](https://github.com/NVlabs/kda) 作为纯净未修改的 git 子模块保留于 `upstream/kda/`（Apache-2.0），确保上游更新可无冲突升级，同时补齐三后端抽象、跨操作系统执行、实机硬件标定与强反作弊闭环：
+## 这个工具能做什么、不能做什么
 
-| 能力维度 | `NVlabs/kda` | **KernelForge** |
-|---|---|---|
-| GPU 生态支持 | 数据中心 NVIDIA（`SM100`/`SM103`/`SM90`） | **三后端统一**：**NVIDIA CUDA**（`SM120`/`SM100`/`SM90`/`SM89`）+ **Apple Metal 4**（Apple Silicon 统一内存）+ **AMD ROCm/HIP**（CDNA3/4、RDNA3/4、Strix Halo APU） |
-| 硬件上限来源 | 面向数据中心 SKU 的静态参考表 | 实时运行 `kf calibrate --backend auto\|cuda\|metal\|rocm`（`cpp/`、`metal/`、`rocm/`），自动写入 `<!-- BEGIN:KF_MEASURED -->` 区块 |
-| 宿主 OS 与执行器 | Linux / 容器中心化 | **多操作系统**：`local_linux`、`local_macos`、`local_windows`、`ssh_linux`、`ssh_windows`（stdin PowerShell 管道）、`docker` |
-| 剖析器适配 | 默认 Linux `ncu` 可直接访问计数器；SM100 指标名 | 统一剖析桥：**`ProfilerBridge`**（GB202 `dram__bytes_op_{read,write}.sum`、`ncu 2026.3+` `--clock-control`、WSL2 → Windows `ncu.exe` 自动回退）、**`MetalProfilerBridge`**（`xctrace`）、**`RocmProfilerBridge`**（`rocprofv3`） |
-| 单卡租约与锁频 | 多卡作业调度器 | 原子化 **`SingleGpuBroker`**：文件锁、推理服务暂停/排空、WDDM 桌面进程白名单、跨 OS 锁频，并在 `finally` 中保证解锁与恢复服务 |
-| 引擎与任务运行时 | 偏重 Python / PyTorch / CuTe-DSL / SGLang | **引擎无关** YAML/TOML 适配器（`llama.cpp` CUDA/Metal/ROCm、`MLX` Metal、`lumenfold`、`basalt`、`strata`、通用 C++/CUDA） |
-| 反作弊计时 | 隔离 harness 与评估器 | 原生硬件 GPU 计时器（**CUPTI Activity**、**Metal `GPUStartTime`/`MTLCounterSampleBuffer`**、**HIP 事件/硬件计时器**）+ 强制 **`rebind_verified`** / `graph_rebind` 扰动校验 + 基线复测漂移 <= 3% 门禁 |
-| Agent 后端 | 主要绑定 Claude Code / 专属启动器 | 可插拔后端（`agy` headless JSON-schema、`codex`、`claude`、`openai_compat`、`mock`），全程强制**全思考、零截断** |
-| 验收与持久记忆 | 工程清单与检查脚本 | 自动化 `pdl_race_control` 阳性对照、`tree_audit`、离线/在线 KL + 全思考零截断检验、`vram_gate`、去重 `ExperimentMemory` 与 SHA-256 哈希链 `AppendOnlyLedger` |
+**能做的事：**
+- 调用原生硬件计时器（`CUPTI`、Metal `GPUStartTime`/`MTLCounterSampleBuffer`、HIP 事件）实测设备主存带宽、缓存悬崖、矩阵算力与空启动开销。
+- 在每轮独立上下文、隔离构建目录中执行单代理迭代（`--mode iterative`）或双角色交替（`--mode alternating`）修改循环。
+- 拦截常见评测漏洞：空 git diff、隐藏商业库回退（`cuBLAS`、`cuBLASLt`、`cuDNN`、`cutlass::gemm::device`、`MPSMatrixMultiplication`、`MPSGraph`、`rocBLAS`、`hipBLAS`）、未允许的 fast-math 编译参数、硬编码结果表、截断参数、以及超过实测硬件上限 `1.02x` 的异常吞吐。
+- 在 JSONL 账本中如实保存通过、失败与持平的每一轮记录，并支持导出动态 HTML/PDF 报告（`kf report`）。
 
-## 三后端系统架构
+**不能做的事：**
+- 微核函数变快不等于端到端推理服务变快。端到端吞吐与延迟必须单独运行 A/B 测试并将 JSON 传给 `kf verify`。
+- 目前没有 AMD ROCm 实机标定数据。AMD 后端代码与宿主测试已通过 CI，但尚未在 AMD 显卡上运行实测。
+- 不能替代人工对数值误差、模型质量与上游代码合并的最终审查。
 
-```mermaid
-flowchart TD
-    CFG["Profile 与 Adapter 配置 (YAML/TOML, BackendKind)"] --> CLI["kf CLI 与任务编排器"]
-    CLI --> REG["HardwareBackend 注册表 (auto_detect_backend)"]
-    REG --> CUDA["CudaBackend (cpp/ + ProfilerBridge)"]
-    REG --> METAL["MetalBackend (metal/ + MetalProfilerBridge)"]
-    REG --> ROCM["RocmBackend (rocm/ + RocmProfilerBridge)"]
-    CUDA --> SK["skills/<arch>-hardware/reference/measured.md"]
-    METAL --> SK
-    ROCM --> SK
-    CLI --> E2K["2. engine_to_kernel (剖析 + 契约 + 审查)"]
-    E2K --> OPT["3. optimize (RalphLoop / FlameChase, 每轮全新会话)"]
-    OPT --> JDG["五阶段 IsolatedJudge (静态 -> 冒烟 -> 公开 -> 盲测 -> GPU 计时)"]
-    JDG --> LDG["AppendOnlyLedger (SHA-256 哈希链)"]
-    OPT --> MEM["ExperimentMemory (JSONL 去重失败/成功记忆)"]
-    JDG --> K2E["4. kernel_to_engine (Intake -> Pilot -> Compare -> Land)"]
-    K2E --> ACC["验收门禁 (PDL, tree_audit, KL + 全思考, VRAM)"]
-    K2E --> BRK["SingleGpuBroker (文件锁, 锁频, 服务启停)"]
-    BRK --> EXEC["多 OS 执行器 (Linux / macOS / Windows SSH / Local / Docker)"]
-    SK --> OPT
-    MEM --> OPT
-```
+## 系统结构
 
-## 双系统协同设计（支持 40 Gbps USB4/TB5）
+![KernelForge 系统结构图](docs/assets/architecture.png)
 
-当 GPU 主机以 **Windows**（掌控 WDDM 驱动、频率锁定与开发者性能计数器权限）协同 **WSL2**（运行 Linux CUDA 编译与推理服务）工作时：
+## 快速开始（一条命令）
 
-- `primary_executor`（`ssh_linux`）负责 WSL2 内的 CUDA 编译、微基准测试与服务进程。
-- `control_executor`（`ssh_windows`）通过标准输入（stdin）管道发送 PowerShell 指令，在宿主 WDDM 驱动上执行 `nvidia-smi -lgc` / `-rgc` 锁频与还原，避免 Windows SSH 引号转义问题。
-- `profiler.fallback_windows_executor` 在 WSL2 `/dev/dxg` 拒绝 PM 硬件计数器访问（`ERR_NVGPUCTRPERM` 或空指标）时，自动将独立基准二进制路由至原生 Windows `ncu.exe` 采集。
-- 搭配 **40 Gbps** USB4/TB5 点对点链路，可实现高速产物同步与低延迟远程迭代。
+环境要求：**Python 3.12+**、**git**，以及目标 GPU 对应的编译器（CUDA 需要 `nvcc`，Metal 需要 Xcode 命令行工具 `xcrun metal`，ROCm 需要 `hipcc`）。
 
-参考模板：[`profiles/examples/remote-usb4-dual-os.yaml`](profiles/examples/remote-usb4-dual-os.yaml)、[`profiles/examples/local-apple-silicon.yaml`](profiles/examples/local-apple-silicon.yaml) 与 [`docs/architecture.md`](docs/architecture.md)。
-
-## 快速开始
-
-### 1. 安装依赖并运行自检
+### macOS / Linux
 
 ```bash
-git clone https://github.com/your-org/kernelforge.git
+git clone https://github.com/Lena-Lyn/kernelforge.git
 cd kernelforge
-uv sync --all-groups
-uv run ruff check src tests
-uv run pytest -v
+bash scripts/bootstrap.sh
 ```
 
-### 2. 创建本地配置（已加入 `.gitignore`，不会误提交）
+### Windows（PowerShell）
 
-```bash
-mkdir -p profiles/local/adapters
-# 按目标硬件选择模板：
-cp profiles/examples/local-linux-gpu.yaml profiles/local/machine.yaml         # NVIDIA CUDA (Linux)
-# cp profiles/examples/local-apple-silicon.yaml profiles/local/machine.yaml   # Apple Metal 4 (macOS)
-# cp profiles/examples/remote-usb4-dual-os.yaml profiles/local/machine.yaml   # Windows + WSL2 (40 Gbps USB4/TB5)
-
-cp adapters/examples/generic-cpp-cuda.yaml profiles/local/adapters/my-engine.yaml
-# 按需填入本地路径、环境变量引用（推荐 ${ENV_VAR}）与各角色模型配置
+```powershell
+git clone https://github.com/Lena-Lyn/kernelforge.git
+cd kernelforge
+powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 ```
 
-### 3. 诊断、标定与启动优化闭环
+脚本会自动安装 `uv`（若未安装）、初始化 `upstream/kda` 子模块、按 `uv.lock` 安装锁定依赖、检查本地 GPU 编译器及 Chrome/Chromium（可选，用于导出 PDF），最后运行 `kf --help` 和全部单元测试。
+
+### 可直接发给 AI 编程助手的部署指令
+
+```text
+请克隆 https://github.com/Lena-Lyn/kernelforge.git，执行 `bash scripts/bootstrap.sh`（Windows 执行 `scripts/bootstrap.ps1`），从 `profiles/examples/` 复制最接近我机器的模板到 `profiles/local/machine.yaml`，通过环境变量配置密钥和路径，然后运行 `uv run kf doctor --profile profiles/local/machine.yaml --backend auto` 确认环境正常。
+```
+
+## 常用命令
 
 ```bash
-# 探测执行器、CUDA/Metal/ROCm 工具链、剖析器与 Agent CLI
+# 1. 检查执行器、编译器、性能分析器与代理 CLI
 uv run kf doctor --profile profiles/local/machine.yaml --backend auto
 
-# 自动标定当前 GPU 硬件上限（写入 KF_MEASURED 区块）
+# 2. 实测硬件上限并更新 skills/<arch>/reference/measured.md
 uv run kf calibrate --profile profiles/local/machine.yaml --backend auto
 
-# 剖析引擎并按优化空间排序热点算子
+# 3. 分析推理引擎微基准并排序耗时热点
 uv run kf scan --profile profiles/local/machine.yaml --adapter profiles/local/adapters/my-engine.yaml
 
-# 运行完整闭环：calibrate -> engine_to_kernel -> optimize -> kernel_to_engine
-uv run kf run --profile profiles/local/machine.yaml --adapter profiles/local/adapters/my-engine.yaml
+# 4. 运行优化循环（--mode iterative 或 --mode alternating）
+uv run kf run --profile profiles/local/machine.yaml --adapter profiles/local/adapters/my-engine.yaml --mode alternating
+
+# 5. 对提交记录与账本执行独立机械审计（全部通过返回退出码 0）
+uv run kf verify \
+  --repo /path/to/engine \
+  --base-sha <base_commit> \
+  --cand-sha <candidate_commit> \
+  --allowed-paths "ops/kernel/**" \
+  --ledger campaigns/<name>/ledger.jsonl \
+  --measured skills/sm120-hardware/reference/measured.md \
+  --baseline-tier production_engine \
+  --json
+
+# 6. 导出动态 HTML5/PDF 报告（自动跳过无数据的空章节）
+uv run kf report \
+  --measured skills/sm120-hardware/reference/measured.md \
+  --ledgers campaigns/<name>/ledger.jsonl \
+  --sections auto \
+  --lang zh \
+  --out-pdf reports/local/report.pdf
 ```
 
-## 实测标定与优化结果
+## 实机硬件标定数据
 
-KernelForge **绝不伪造任何基准数据**。以下区块仅由实机 `kf calibrate` 与经验证的优化任务写入：
+下图与数据均由 `kf calibrate` 在实机上生成并写入仓库内 `measured.md`，不包含手填估算值。
+
+![实机硬件标定上限](docs/assets/hardware_ceilings.png)
 
 <!-- BEGIN:KF_MEASURED -->
-以下数据全部来自实机锁频 + 原生硬件 GPU 计时器（`CUPTI Activity` / Metal `GPUStartTime` + `MTLCounterSampleBuffer`）+ 强制 `rebind_verified` 反作弊扰动校验与隐蔽盲测的真实测量：
-
-### NVIDIA CUDA（`SM120`，GeForce RTX 5090，CUDA `13.5`，驱动 `621.47`，锁频 `2910 / 14001 MHz`）
-- **实机硬件标定**（[`skills/sm120-hardware/reference/measured.md`](skills/sm120-hardware/reference/measured.md)）：
-  - `170` SMs，`101,376 B` opt-in SMEM/CTA，`96 MiB` L2，`has_tmem=false`，`has_tcgen05=false`，`has_wgmma=false`，`has_block_scaled_mma_sync=true`
-  - DRAM 读：**`1,702.89 GB/s`**（`ldg_sweep`，达理论 `1,792.13 GB/s` 的 `95.0%`）｜TMA 1-D 块读：**`1,709 GB/s`（Win）/ `1,719 GB/s`（WSL2，`95.9%`）**｜TMA 2-D：**`1,686 GB/s`**
-  - `mma.sync` MXF4NVF4 `m16n8k64`：**`1,557.26 TFLOPS`**（`ue8m0_2x`）/ **`1,553.87 TFLOPS`**（`ue4m3_4x`）｜MXF8F6F4 `m16n8k32`：**`783.77 TFLOPS`**｜BF16：**`234.82`（4w）/ `252.58`（16w）TFLOPS**｜FP32 FMA：**`99.781 TFLOPS`**
-  - 启动开销：CUDA Graph **`0.688 µs`** vs Eager **`4.753 µs`**｜Cluster 栅栏（`c=16`）：`395 cyc` relaxed / `1,258 cyc` rel_acq
-  - 验证门禁：`pdl_race_control` **PASS**（`good_errors=0`，`broken_errors=409,600`），WSL2 `ERR_NVGPUCTRPERM` → Windows `ncu.exe` 自动回退 **已实测通过**
-- **实机 Flame Chase 战役（`SM120`）**：
-  - **FP8 视觉注意力（`vision_attention_fp8.cuh`）**：3 轮交叉锁频 CUPTI A/B **`522.843 µs` → `416.897 µs`（`1.2541×`，延迟 `-20.3%`）**，`rebind_verified=true`，隐蔽盲测 **PASS**，上游 `14/14` 正确性测试 **PASS**（融合 RoPE+FP8 零差异；`D=72 H=16` 基准相对 BF16 达 `1.48×–1.85×`）。
-  - **稀疏 Tensor Core 注意力（`sdsa_attend_tc.cuh`）**：原生 Windows 战役自动探索出 **DSMEM Cluster Split-K + 2× TC 打包**（零寄存器溢出），3 轮 A/B 达 **`2.8407×`（`94.414 µs` → `33.237 µs`**；`fp8_h8` `3.08×`、`fp8_h16` `2.56×`、`int8_h8` `2.90×`，盲测 PASS），随后被上游引擎一致性门禁**安全拦截未合入**（动态 Cluster 大小导致跨行数切分非逐位一致，以及 `fp8 H=8` 压力用例 `rel=3.07e-2`），完整验证了端到端验收防线。
-
-### Apple Silicon Metal 4（`Apple M3 Ultra`，80 核 GPU，512 GiB 统一内存，macOS `27.3.1`）
-- **实机硬件标定**（[`skills/apple-metal-hardware/reference/measured.md`](skills/apple-metal-hardware/reference/measured.md)）：
-  - SLC 缓存内峰值：读 **`8,402.96 GB/s`**，拷贝 **`12,064.51 GB/s`**｜SLC 断崖：**32 → 64 MiB（`-59.94%`）**
-  - 主内存 DRAM（`>=256 MiB`）：读 **`686.10 GB/s`**，拷贝 **`665.10 GB/s`**，Triad **`671.51 GB/s`**
-  - `simdgroup_multiply_accumulate`：FP16 **`27.62 TFLOPS`**，BF16 **`27.54 TFLOPS`**，FP32 **`26.18 TFLOPS`**（标量 FP32 `12.34 TFLOPS` 的 `2.12×`）
-  - 验证门禁：`kf_metal_selftest` **PASS**（`rebind_verified=true`，`--simulate-cheat` 捕获退出码 `1`）
-- **实机 Flame Chase 战役（`Metal 4` Q4_0 Matvec）**：
-  - 5 轮背靠背冷 DRAM A/B：几何均值 **`481.72 GB/s` → `603.47 GB/s`（`+25.3%`，区间零重叠）**，峰值 **`621.82 GB/s`（达实测 `686.10 GB/s` DRAM 读天花板的 `90.63%`）**，`max_abs_err=1.91e-6`，`rebind_verified=true`（热 SLC 峰值 **`1,194.91 GB/s`**）。
-
-### AMD ROCm/HIP（`amd-rocm-hardware`）
-- **状态**：**CI 与宿主测试已验证（待 AMD 实机硬件标定）** — [`skills/amd-rocm-hardware/reference/measured.md`](skills/amd-rocm-hardware/reference/measured.md)。后端插件、`RocmProfilerBridge`（`rocprofv3`）与 C++/HIP 探针套件均通过单测与宿主 `clang++ -std=c++20 -Wall -Wextra -Werror` mock 自检。
+- **NVIDIA GeForce RTX 5090（`SM120`，CUDA `13.5`，驱动 `621.47`，锁频 `2910 / 14001 MHz`）** — [`skills/sm120-hardware/reference/measured.md`](skills/sm120-hardware/reference/measured.md)：
+  - `170` 个 SM，`101,376 B` opt-in 共享内存/CTA，`96 MiB` L2 缓存
+  - DRAM 读带宽：`1,702.89 GB/s`（`ldg_sweep`，占理论 `1,792.13 GB/s` 的 `95.0%`）；TMA 1-D 读：`1,719 GB/s`（WSL2，`95.9%`）；TMA 2-D：`1,686 GB/s`
+  - `mma.sync` 峰值算力：FP4（`MXF4NVF4`）`1,557.26 TFLOPS`，FP8（`MXF8F6F4`）`783.77 TFLOPS`，BF16 `252.58 TFLOPS`，FP32 FMA `99.78 TFLOPS`
+  - 空核启动耗时：CUDA Graph `0.688 us`，Eager `4.753 us`
+- **Apple M3 Ultra（`80` 核 GPU，`512 GiB` 统一内存，Metal 4，macOS `27.3.1`）** — [`skills/apple-metal-hardware/reference/measured.md`](skills/apple-metal-hardware/reference/measured.md)：
+  - SLC 缓存内峰值：读 `8,402.96 GB/s`，拷贝 `12,064.51 GB/s`；在 `32 MiB` 到 `64 MiB` 出现 `-59.94%` 带宽下降
+  - 主内存（`>= 256 MiB`）：读 `686.10 GB/s`，拷贝 `665.10 GB/s`，Triad `671.51 GB/s`
+  - `simdgroup_multiply_accumulate`：FP16 `27.62 TFLOPS`，BF16 `27.54 TFLOPS`，FP32 `26.18 TFLOPS`（标量 FP32 FMA 为 `12.34 TFLOPS`）
+- **AMD ROCm/HIP** — [`skills/amd-rocm-hardware/reference/measured.md`](skills/amd-rocm-hardware/reference/measured.md)：
+  - **状态：** 代码与宿主单测通过；**尚待 AMD 实机标定**。
 <!-- END:KF_MEASURED -->
 
-## 文档与技能索引
+## 微核函数实测结果（注明基线等级）
 
-- **技术文档：**
-  - [`docs/architecture.md`](docs/architecture.md) — 三后端架构、双系统拓扑与四阶段闭环
-  - [`docs/hardware-calibration.md`](docs/hardware-calibration.md) — CUDA / Metal / ROCm 探针与过期检测
-  - [`docs/creating-adapters.md`](docs/creating-adapters.md) — 接入任意 C++/CUDA、Metal、ROCm 或 Python 推理引擎
-  - [`docs/judge-security.md`](docs/judge-security.md) — 五阶段反作弊判定、`rebind_verified` / `graph_rebind` 与盲测隔离
-  - [`docs/new-model-pipeline.md`](docs/new-model-pipeline.md) — 接入新模型架构与复用 `ExperimentMemory`
-- **精选技能（Skills）：**
-  - [`skills/sm120-hardware/SKILL.md`](skills/sm120-hardware/SKILL.md) 与 [`cases.md`](skills/sm120-hardware/cases.md)
-  - [`skills/apple-metal-hardware/SKILL.md`](skills/apple-metal-hardware/SKILL.md) 与 [`cases.md`](skills/apple-metal-hardware/cases.md)
-  - [`skills/amd-rocm-hardware/SKILL.md`](skills/amd-rocm-hardware/SKILL.md) 与 [`cases.md`](skills/amd-rocm-hardware/cases.md)
-  - [`skills/kernel-profiling/SKILL.md`](skills/kernel-profiling/SKILL.md) 与 [`reference/ncu-gb202.md`](skills/kernel-profiling/reference/ncu-gb202.md)
-  - [`skills/engine-acceptance/SKILL.md`](skills/engine-acceptance/SKILL.md)
-- **脱敏模板：**
-  - [`profiles/examples/`](profiles/examples/)（`local-linux-gpu.yaml`、`local-apple-silicon.yaml`、`remote-usb4-dual-os.yaml`）
-  - [`adapters/examples/`](adapters/examples/)（`generic-cpp-cuda.yaml`、`lumenfold.yaml`、`basalt.yaml`、`strata.yaml`、`llama-cpp.yaml`、`llama-cpp-metal.yaml`、`mlx-metal.yaml`、`llama-cpp-rocm.yaml`）
+![微核函数实测对比](docs/assets/verified_benchmarks.png)
+
+`kf verify` 与报告使用三种基线等级标签：
+- `upstream_sota`：对比未经修改的最新上游库或主流推理引擎（如上游 MLX、vLLM、SGLang、FlashInfer）。
+- `production_engine`：对比现有可运行推理引擎中的实际算子。
+- `self_probe`：对比本仓库内自写的独立微探针基线。
+
+本地账本记录的结果摘要：
+- **CUDA FP8 ViT 注意力（`vision_attention_fp8.cuh`，`production_engine`）**：`522.16 -> 416.41 us`（3 轮交替 `1.254x`；上游 `14/14` 正确性测试通过）。已合并至 `Lena-Lyn/lumenfold`（`3ce8d58`）。
+- **CUDA NVFP4 窗口 GEMM（`nvfp4_window_gemm.cuh`，`production_engine`）**：`80.70 -> 66.94 us`（3 轮交替 `1.206x`；账本 `81.03 -> 66.71 us`；`cupti_verified=true`、`rebind_verified=true`、`holdout=PASS`）。已合并至 `Lena-Lyn/lumenfold`（`3ce8d58`）。
+- **CUDA GQA 解码 W24（`gqa_attention_decode_d128_g16_w24.cuh`，`production_engine`）**：`47.74 -> 31.32 us`（3 轮交替 `1.524x`；`cupti_verified=true`、`rebind_verified=true`、`holdout=PASS`）。已合并至 `Lena-Lyn/lumenfold`（`3ce8d58`）。
+- **CUDA 稀疏 Tensor Core 注意力（`sdsa_attend_tc.cuh`，`production_engine`）**：`94.41 -> 35.13 us`（微核 `2.687x`；账本 `94.14 -> 35.13 us`；一致性测试 `0 FAILED`）。**全模型端到端已拒收**：2 轮 `basalt-bench.exe` 导致 `tg_conv` `367 -> 339 tok/s`（`-7.6%`）、`tg_prose` `347 -> 327 tok/s`（`-5.8%`）、`pp65536`（`-1.1%`）与 `pp131072`（`-1.4%`）倒退。已完整回退，未部署。
+- **Metal 4 稀疏打包注意力（`oMLX` `0.8.10.dev1` DeepSeek-V4.1 `steel_packed_sparse_attention.h`，`upstream_sota`）**：独立微基准 `1477.42 -> 726.33 us`（3 轮交替 `2.034x`，已通过 `kf verify`）；隔离目录内通过 `omlx.custom_kernels.attention.fast.packed_sparse_attention` 实调 `1464.95 -> 710.30 us`（3 轮交替 `2.063x`，`rel_l2=0.00163..0.00167`）。**舍入边界说明：** 该候选在 `BK=16` 分块下精确保持 BF16 PV 舍入（相对 `bk=16` 参考误差仅 `9.85e-6` RMS），但与上游 `test_deepseek_v41_attention_rounding.py` 中写死 `bk=64` 的分块参考存在差异（`2.77e-4` RMS，`ratio=0.42..0.72` 高于 `< 0.2` 阈值，但仍比未舍入 FP32 近 `2.4x`）。未改动在线 `/Applications/oMLX.app`。
+- **如实记录的 `no_gain` 与天花板结果（未部署）：**
+  - **Metal 4 上游 MLX Q4/Q8 向量矩阵乘（`affine_qmv_fast`）**：空闲同窗 3 轮交替 A/B 实测 `61.09 -> 61.38 us`（`0.9953x`）；上游 MLX 已跑出 `655.34 GB/s`，达 M3 Ultra 实测 DRAM 读上限 `686.10 GB/s` 的 `95.5%`。
+  - **Metal 4 `oMLX` `qmm` 与 `gdn`**：各轮均无净收益（已拒收并回退）。
+  - **Splash 1.9.3**：已记录原生基线（`q4k 14336x4096 R1=52.6 us`；`MoE 2048x512 256E top8 decode=208 GB/s`）；在线 HTTP `mf verify` 返回 `401 authentication_error`（未探测凭据），单文件编译 `moe_gguf.metal` 超过 35s 检查上限。
+
+## 端到端服务实测与微核裁决
+
+![端到端服务验证与多引擎裁决](docs/assets/e2e_and_mac_results.png)
+
+RTX 5090 受控 3 轮 `T=0.0` 端到端 A/B（`Lena-Lyn/lumenfold`，`55eaf18` vs 合并版 `3ce8d58`，全思考、零截断，`kv_capacity_tokens=2,064,384`，`prefill_graph_capture_failures=0`，6/6 捞针全中）：
+
+| 指标 | 原版 `55eaf18` | 合并版 `3ce8d58` | 中位数变化 |
+| --- | ---: | ---: | ---: |
+| `conv_t0` 解码 (tok/s) | 320.3 | 349.0 | +9.0% |
+| `struct_t0` 解码 (tok/s) | 420.0 | 455.4 | +8.4% |
+| `agent_t1` 工具调用解码 (tok/s) | 837.6 | 896.4 | +7.0%（哈希完全一致 `0822e8a43dff6642`） |
+| `32K`（~48K–51K tok）捞针解码 (tok/s) | 484.9 | 577.9 | +19.2%（`pp` +0.6%） |
+| `64K`（~97K–106K tok）捞针解码 (tok/s) | 452.2 | 392.7 | -13.2%（`pp` +1.1%，44 次 disk spill，样本 `[482.1, 392.7, 350.7]`） |
+| 并发 `B=4` `sum_decode` / `TTFT p50` | 754.7 / 79.40 ms | 795.6 / 73.41 ms | +5.4% / -7.5% |
+| 并发 `B=4` `agg_e2e` (tok/s) | 687.0 | 629.7 | -8.3%（长尾输出长度波动：13.3K–15.5K vs 12.9K–13.8K） |
+| 视觉 1080p 新鲜 TTFT / 解码 | 461.27 ms / 335.9 | 449.36 ms / 352.7 | -2.6% / +5.0%（最大框选误差 2px vs 3px） |
+| 视觉 720p 新鲜 TTFT / 解码 | 272.79 ms / 325.9 | 306.46 ms / 326.1 | +12.3%（样本区间重叠）/ +0.1%（误差 1px） |
+
+此前受采样与冷启动噪声影响的单轮对比表已被上述 3 轮 `T=0.0` 受控数据取代，完整逐轮原始样本见 [`Lena-Lyn/lumenfold`](https://github.com/Lena-Lyn/lumenfold)。
+
+## 双系统拓扑（可选，40 Gbps USB4/TB5）
+
+当 Linux/WSL2 计算环境与 Windows 宿主共用一张显卡时：
+- `primary_executor`（`ssh_linux`）负责 Linux/WSL2 编译与运行。
+- `control_executor`（`ssh_windows`）负责在 Windows 驱动上锁频/解锁，并在 WSL2 `/dev/dxg` 屏蔽性能计数器时回退至 Windows `ncu.exe`。
+- 通过 `40 Gbps` USB4/TB5 直连链路验证。模板见 [`profiles/examples/remote-usb4-dual-os.yaml`](profiles/examples/remote-usb4-dual-os.yaml)。
+
+## 文档目录
+
+- [`docs/deployment.md`](docs/deployment.md) — 安装步骤与系统依赖
+- [`docs/architecture.md`](docs/architecture.md) — 后端抽象、验证阶段与模块说明
+- [`docs/hardware-calibration.md`](docs/hardware-calibration.md) — CUDA、Metal、ROCm 标定探针
+- [`docs/creating-adapters.md`](docs/creating-adapters.md) — 接入其他推理引擎
+- [`docs/judge-security.md`](docs/judge-security.md) — 隔离执行、私有盲测集与防作弊检查
+- [`docs/new-model-pipeline.md`](docs/new-model-pipeline.md) — 接入新模型算子
+
+## 开发与验证
+
+```bash
+uv run ruff check src tests scripts
+uv run pytest -v
+bash scripts/bootstrap.sh --check-only
+```
+
+根据本地实测文件重新生成 README 图片：
+
+```bash
+uv run python scripts/generate_readme_assets.py
+```
 
 ## 许可与致谢
 
-本项目基于 **Apache License 2.0** 许可开源（[`LICENSE`](LICENSE)），其中部分方法论与验证结构改编或跨架构泛化自 [`NVlabs/kda`](https://github.com/NVlabs/kda)（详见 [`NOTICE`](NOTICE)）。提交贡献前请阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+本项目基于 [Apache License 2.0](LICENSE) 许可开源。引用自 [`NVlabs/kda`](https://github.com/NVlabs/kda) 的方法论说明见 [NOTICE](NOTICE)，仓库规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。

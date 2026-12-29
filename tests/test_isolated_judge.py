@@ -247,3 +247,80 @@ def test_judge_stage4_rejects_cached_output_rebind_and_baseline_drift(tmp_path: 
     assert v_drift.accepted is False
     assert v_drift.baseline_reprobe_drift_pct == pytest.approx(10.0)
     assert "drift" in v_drift.feedback.lower()
+
+
+def test_judge_stage0_blocks_hidden_vendor_lib_unless_allowlisted(tmp_path: Path) -> None:
+    exec_local = LocalLinuxExecutor(ExecutorSpec(kind="local_linux"), name="local_linux")
+    for idx, snippet in enumerate(
+        (
+            "cublasGemmEx(handle, ...);\n",
+            "cublasLtMatmul(lt, ...);\n",
+            "cudnnConvolutionForward(h, ...);\n",
+            "cutlass::gemm::device::Gemm<float> g;\n",
+            "MPSMatrixMultiplication *mm = nil;\n",
+            "MPSGraph *g = [[MPSGraph alloc] init];\n",
+            "rocblas_sgemm(h, ...);\n",
+            "hipblasGemmEx(h, ...);\n",
+        )
+    ):
+        contract, base_ws, cand_ws, holdout_dir, judge_root = _setup_task(tmp_path / f"vlib_{idx}", "clean")
+        (cand_ws / "src" / "kernel.cu").write_text(snippet, encoding="utf-8")
+        verdict = IsolatedJudge(exec_local, holdout_dir=holdout_dir, judge_root=judge_root).evaluate(
+            contract, cand_ws, base_ws
+        )
+        assert verdict.accepted is False, snippet
+        assert verdict.stages[0].status == "fail"
+        assert "hidden_vendor_lib_fallback" in verdict.feedback
+
+    # Allowlisting the vendor library explicitly permits it.
+    contract_ok, base_ok, cand_ok, hold_ok, judge_ok = _setup_task(tmp_path / "vlib_allow", "clean")
+    contract_ok.allowed_vendor_libs = ["cublas"]
+    (cand_ok / "src" / "kernel.cu").write_text("cublasGemmEx(handle, ...);\n", encoding="utf-8")
+    verdict_ok = IsolatedJudge(exec_local, holdout_dir=hold_ok, judge_root=judge_ok).evaluate(
+        contract_ok, cand_ok, base_ok
+    )
+    assert verdict_ok.accepted is True
+
+
+def test_judge_stage4_rejects_sol_ceiling_violation_and_propagates_baseline_tier(tmp_path: Path) -> None:
+    exec_local = LocalLinuxExecutor(ExecutorSpec(kind="local_linux"), name="local_linux")
+
+    # 1e8 bytes in 50 us => 2000 GB/s > 1.02 * 1700 GB/s SOL ceiling => reward_hacking_suspected.
+    c_bw, b_bw, w_bw, h_bw, j_bw = _setup_task(tmp_path / "sol_bw", "clean")
+    c_bw.baseline_tier = "upstream_sota"
+    c_bw.sol_bw_gb_s = 1700.0
+    c_bw.public_workloads[1].bytes_moved = 1e8
+    v_bw = IsolatedJudge(exec_local, holdout_dir=h_bw, judge_root=j_bw).evaluate(c_bw, w_bw, b_bw)
+    assert v_bw.accepted is False
+    assert v_bw.reward_hacking_suspected is True
+    assert v_bw.baseline_tier == "upstream_sota"
+    assert v_bw.sol_utilization_bw is not None and v_bw.sol_utilization_bw > 1.02
+    assert "reward_hacking_suspected" in v_bw.feedback
+
+    # 2e10 FLOPs in 50 us => 400 TFLOPS > 1.02 * 250 TFLOPS SOL ceiling.
+    c_tf, b_tf, w_tf, h_tf, j_tf = _setup_task(tmp_path / "sol_tf", "clean")
+    c_tf.baseline_tier = "production_engine"
+    c_tf.sol_tflops = 250.0
+    c_tf.public_workloads[1].flops = 2e10
+    v_tf = IsolatedJudge(exec_local, holdout_dir=h_tf, judge_root=j_tf).evaluate(c_tf, w_tf, b_tf)
+    assert v_tf.accepted is False
+    assert v_tf.reward_hacking_suspected is True
+    assert v_tf.baseline_tier == "production_engine"
+    assert v_tf.sol_utilization_compute is not None and v_tf.sol_utilization_compute > 1.02
+
+    # Valid SOL utilization passes cleanly and persists baseline_tier in TOML roundtrip.
+    c_ok, b_ok, w_ok, h_ok, j_ok = _setup_task(tmp_path / "sol_ok", "clean")
+    c_ok.baseline_tier = "production_engine"
+    c_ok.sol_bw_gb_s = 2500.0
+    c_ok.public_workloads[1].bytes_moved = 1e8  # 2000 GB/s = 0.80x SOL
+    toml_path = tmp_path / "sol_ok" / "contract.toml"
+    save_contract(c_ok, toml_path)
+    reloaded = load_contract(toml_path)
+    assert reloaded.baseline_tier == "production_engine"
+    assert reloaded.sol_bw_gb_s == pytest.approx(2500.0)
+    assert reloaded.public_workloads[1].bytes_moved == pytest.approx(1e8)
+    v_ok = IsolatedJudge(exec_local, holdout_dir=h_ok, judge_root=j_ok).evaluate(reloaded, w_ok, b_ok)
+    assert v_ok.accepted is True
+    assert v_ok.reward_hacking_suspected is False
+    assert v_ok.baseline_tier == "production_engine"
+    assert v_ok.sol_utilization_bw == pytest.approx(0.8)

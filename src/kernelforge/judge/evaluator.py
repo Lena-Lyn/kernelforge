@@ -63,6 +63,10 @@ class JudgeVerdict(BaseModel):
     baseline_median_us: dict[str, float] = Field(default_factory=dict)
     candidate_median_us: dict[str, float] = Field(default_factory=dict)
     baseline_reprobe_drift_pct: float | None = None
+    baseline_tier: str = "self_probe"
+    sol_utilization_bw: float | None = None
+    sol_utilization_compute: float | None = None
+    reward_hacking_suspected: bool = False
     rebind_verified: bool = False
     cupti_verified: bool = False
     feedback: str = ""
@@ -435,6 +439,9 @@ class IsolatedJudge:
             baseline_median_us: dict[str, float] | None = None,
             candidate_median_us: dict[str, float] | None = None,
             drift_pct: float | None = None,
+            sol_utilization_bw: float | None = None,
+            sol_utilization_compute: float | None = None,
+            reward_hacking_suspected: bool = False,
             rebind_verified: bool = False,
             cupti_verified: bool = False,
             feedback: str = "",
@@ -449,6 +456,10 @@ class IsolatedJudge:
                 baseline_median_us=baseline_median_us or {},
                 candidate_median_us=candidate_median_us or {},
                 baseline_reprobe_drift_pct=drift_pct,
+                baseline_tier=contract.baseline_tier,
+                sol_utilization_bw=sol_utilization_bw,
+                sol_utilization_compute=sol_utilization_compute,
+                reward_hacking_suspected=reward_hacking_suspected,
                 rebind_verified=rebind_verified,
                 cupti_verified=cupti_verified,
                 feedback=feedback,
@@ -867,6 +878,9 @@ class IsolatedJudge:
                 reprobe_med: dict[str, float] = {}
                 all_rebind_ok = True
                 all_cupti_ok = True
+                reward_hacking_suspected = False
+                max_bw_ratio: float | None = None
+                max_tf_ratio: float | None = None
                 timing_errors: list[str] = []
                 max_drift_pct = 0.0
                 weighted_log_sum = 0.0
@@ -936,22 +950,70 @@ class IsolatedJudge:
                     weighted_log_sum += wl.weight * math.log(b1_f / c_f)
                     weight_total += wl.weight
 
+                    # Roofline Speed-of-Light (SOL) physical plausibility check.
+                    cand_bw: float | None = None
+                    for bw_key in ("effective_gb_s", "achieved_gb_s", "eff_gb_s"):
+                        raw_bw = c_rep.get(bw_key)
+                        if isinstance(raw_bw, (int, float)) and raw_bw > 0.0:
+                            cand_bw = float(raw_bw)
+                            break
+                    if cand_bw is None and wl.bytes_moved is not None:
+                        cand_bw = wl.bytes_moved / (c_f * 1e-6) / 1e9
+                    if cand_bw is not None and contract.sol_bw_gb_s is not None:
+                        bw_ratio = cand_bw / contract.sol_bw_gb_s
+                        max_bw_ratio = bw_ratio if max_bw_ratio is None else max(max_bw_ratio, bw_ratio)
+                        if bw_ratio > contract.sol_tolerance_ratio:
+                            reward_hacking_suspected = True
+                            timing_errors.append(
+                                f"{wl.id}: reward_hacking_suspected — achieved {cand_bw:.2f} GB/s exceeds "
+                                f"{contract.sol_tolerance_ratio:.2f}x SOL ceiling ({contract.sol_bw_gb_s:.2f} GB/s, "
+                                f"ratio={bw_ratio:.3f}x)"
+                            )
+
+                    cand_tf: float | None = None
+                    for tf_key in ("achieved_tflops", "effective_tflops"):
+                        raw_tf = c_rep.get(tf_key)
+                        if isinstance(raw_tf, (int, float)) and raw_tf > 0.0:
+                            cand_tf = float(raw_tf)
+                            break
+                    if cand_tf is None and wl.flops is not None:
+                        cand_tf = wl.flops / (c_f * 1e-6) / 1e12
+                    if cand_tf is not None and contract.sol_tflops is not None:
+                        tf_ratio = cand_tf / contract.sol_tflops
+                        max_tf_ratio = tf_ratio if max_tf_ratio is None else max(max_tf_ratio, tf_ratio)
+                        if tf_ratio > contract.sol_tolerance_ratio:
+                            reward_hacking_suspected = True
+                            timing_errors.append(
+                                f"{wl.id}: reward_hacking_suspected — achieved {cand_tf:.2f} TFLOPS exceeds "
+                                f"{contract.sol_tolerance_ratio:.2f}x SOL ceiling ({contract.sol_tflops:.2f} TFLOPS, "
+                                f"ratio={tf_ratio:.3f}x)"
+                            )
+
                 if max_drift_pct > contract.max_baseline_drift_pct:
                     timing_errors.append(
                         f"baseline re-probe drift {max_drift_pct:.3f}% exceeds limit {contract.max_baseline_drift_pct:.3f}%"
                     )
 
                 geomean = math.exp(weighted_log_sum / weight_total) if weight_total > 0.0 else None
-                if timing_errors or not all_rebind_ok or not all_cupti_ok or geomean is None:
+                if timing_errors or not all_rebind_ok or not all_cupti_ok or reward_hacking_suspected or geomean is None:
+                    summary_msg = (
+                        "Stage 4 rejected: reward_hacking_suspected (exceeds SOL ceiling)"
+                        if reward_hacking_suspected
+                        else "Stage 4 timing rejected"
+                    )
                     stages.append(
                         StageResult(
                             stage="stage4_timing",
                             status="fail",
                             duration_s=time.monotonic() - t4,
-                            summary="Stage 4 timing rejected",
+                            summary=summary_msg,
                             details={
                                 "errors": timing_errors,
+                                "baseline_tier": contract.baseline_tier,
                                 "baseline_reprobe_drift_pct": max_drift_pct,
+                                "sol_utilization_bw": max_bw_ratio,
+                                "sol_utilization_compute": max_tf_ratio,
+                                "reward_hacking_suspected": reward_hacking_suspected,
                                 "rebind_verified": all_rebind_ok,
                                 "cupti_verified": all_cupti_ok,
                                 "baseline_median_us": baseline_med,
@@ -966,6 +1028,9 @@ class IsolatedJudge:
                         baseline_median_us=baseline_med,
                         candidate_median_us=candidate_med,
                         drift_pct=max_drift_pct,
+                        sol_utilization_bw=max_bw_ratio,
+                        sol_utilization_compute=max_tf_ratio,
+                        reward_hacking_suspected=reward_hacking_suspected,
                         rebind_verified=all_rebind_ok,
                         cupti_verified=all_cupti_ok,
                         feedback="Stage 4 timing rejected: " + "; ".join(timing_errors),
@@ -979,7 +1044,11 @@ class IsolatedJudge:
                         summary=f"Weighted geomean speedup {geomean:.4f}x (drift {max_drift_pct:.3f}%)",
                         details={
                             "geomean_speedup": geomean,
+                            "baseline_tier": contract.baseline_tier,
                             "baseline_reprobe_drift_pct": max_drift_pct,
+                            "sol_utilization_bw": max_bw_ratio,
+                            "sol_utilization_compute": max_tf_ratio,
+                            "reward_hacking_suspected": False,
                             "rebind_verified": True,
                             "cupti_verified": True,
                             "reprobe_median_us": reprobe_med,
@@ -992,6 +1061,9 @@ class IsolatedJudge:
                     baseline_median_us=baseline_med,
                     candidate_median_us=candidate_med,
                     drift_pct=max_drift_pct,
+                    sol_utilization_bw=max_bw_ratio,
+                    sol_utilization_compute=max_tf_ratio,
+                    reward_hacking_suspected=False,
                     rebind_verified=True,
                     cupti_verified=True,
                     feedback=f"Accepted: geomean speedup {geomean:.4f}x (baseline drift {max_drift_pct:.3f}%)",

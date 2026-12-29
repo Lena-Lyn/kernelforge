@@ -32,9 +32,11 @@ from kernelforge.executors.base import BaseExecutor
 from kernelforge.judge.contract import load_contract
 from kernelforge.judge.evaluator import IsolatedJudge
 from kernelforge.judge.ledger import AppendOnlyLedger
+from kernelforge.judge.verify import verify_campaign
 from kernelforge.memory.store import ExperimentMemory, RejectedExperiment
 from kernelforge.profiler.bridge import ProfilerBridge
 from kernelforge.profiler.scanner import ScanHotspot, rank_hotspots, render_scan_markdown
+from kernelforge.reporting import analyze_report, render_manual_pdf
 from kernelforge.workflows.campaign import run_campaign
 from kernelforge.workflows.engine_to_kernel import run_engine_to_kernel
 from kernelforge.workflows.kernel_to_engine import run_kernel_to_engine
@@ -285,7 +287,7 @@ def doctor(
         report["ok"] = False
 
     for role_name, role_spec in profile.agents.items():
-        if role_spec.backend in ("mock", "openai_compat"):
+        if role_spec.backend == "openai_compat":
             report["agents"][role_name] = {"backend": role_spec.backend, "model": role_spec.model, "ok": True}
         else:
             binary = role_spec.binary_path or role_spec.backend
@@ -620,7 +622,7 @@ def optimize(
     contract_path: Annotated[Path, typer.Option("--contract", "-c")],
     workspace: Annotated[Path, typer.Option("--workspace", "-w")],
     campaign_dir: Annotated[Path, typer.Option("--campaign-dir", "-d")],
-    mode: Annotated[str, typer.Option("--mode", help="ralph_loop or flame_chase.")] = "ralph_loop",
+    mode: Annotated[str, typer.Option("--mode", help="iterative (single-agent) or alternating (two-role). Legacy aliases: ralph_loop, flame_chase.")] = "iterative",
     max_rounds: Annotated[int, typer.Option("--max-rounds")] = 8,
     stall_rounds: Annotated[int, typer.Option("--stall-rounds")] = 3,
     arch_family: Annotated[str, typer.Option("--arch")] = "sm120",
@@ -630,7 +632,7 @@ def optimize(
     ncu_report: Annotated[Path | None, typer.Option("--ncu-report")] = None,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Run fresh-session RalphLoop or alternating FlameChase optimization rounds."""
+    """Run fresh-session iterative (single-agent) or alternating (two-role) optimization rounds."""
     try:
         profile, _, primary, _, broker, _ = _load_context(profile_path)
         task_contract = load_contract(contract_path)
@@ -639,26 +641,30 @@ def optimize(
         memory = ExperimentMemory(Path(profile.memory_dir))
         skills_dir = Path(profile.skills_dir)
 
-        if mode == "flame_chase":
+        norm_mode = mode.strip().lower()
+        if norm_mode in ("alternating", "flame_chase"):
             r1 = "architect" if "architect" in profile.agents else "first_chaser"
             r2 = "optimizer" if "optimizer" in profile.agents else "second_chaser"
             if r1 not in profile.agents or r2 not in profile.agents:
-                raise ConfigError(f"FlameChase requires two configured roles ({r1!r}, {r2!r}) in profile.agents.")
+                raise ConfigError(f"Alternating mode requires two configured roles ({r1!r}, {r2!r}) in profile.agents.")
             runner = FlameChase(
                 roles=[
                     (r1, build_agent_backend(profile.agents[r1], name=r1)),
                     (r2, build_agent_backend(profile.agents[r2], name=r2)),
                 ]
             )
-        elif mode == "ralph_loop":
+        elif norm_mode in ("iterative", "ralph_loop"):
             if "optimizer" not in profile.agents:
-                raise ConfigError("RalphLoop requires an 'optimizer' role in profile.agents.")
+                raise ConfigError("Iterative mode requires an 'optimizer' role in profile.agents.")
             runner = RalphLoop(
                 role_name="optimizer",
                 backend=build_agent_backend(profile.agents["optimizer"], name="optimizer"),
             )
         else:
-            raise ConfigError(f"Unsupported optimization mode {mode!r} (expected 'ralph_loop' or 'flame_chase').")
+            raise ConfigError(
+                f"Unsupported optimization mode {mode!r} "
+                "(expected 'iterative', 'alternating', 'ralph_loop', or 'flame_chase')."
+            )
 
         result = runner.run(
             contract=task_contract,
@@ -806,7 +812,7 @@ def run(
     campaign_name: Annotated[str, typer.Option("--name")] = "campaign",
     adapter_name: Annotated[str | None, typer.Option("--adapter", "-a")] = None,
     adapter_path: Annotated[Path | None, typer.Option("--adapter-file")] = None,
-    mode: Annotated[str, typer.Option("--mode")] = "ralph_loop",
+    mode: Annotated[str, typer.Option("--mode", help="iterative (single-agent) or alternating (two-role). Legacy aliases: ralph_loop, flame_chase.")] = "iterative",
     max_rounds: Annotated[int, typer.Option("--max-rounds")] = 8,
     stall_rounds: Annotated[int, typer.Option("--stall-rounds")] = 3,
     skip_calibration: Annotated[bool, typer.Option("--skip-calibration")] = False,
@@ -819,9 +825,15 @@ def run(
         if adapter is None:
             raise ConfigError("Specify --adapter or --adapter-file.")
         exec_target = _adapter_executor(profile, adapter, primary)
+        norm_mode = mode.strip().lower()
+        canonical_mode = (
+            "alternating"
+            if norm_mode in ("alternating", "flame_chase")
+            else ("iterative" if norm_mode in ("iterative", "ralph_loop") else norm_mode)
+        )
         campaign_spec = CampaignSpec(
             name=campaign_name,
-            mode=mode,  # type: ignore[arg-type]
+            mode=canonical_mode,  # type: ignore[arg-type]
             max_rounds=max_rounds,
             stall_rounds=stall_rounds,
         )
@@ -1021,6 +1033,148 @@ def memory_record_rejection(
         _emit_json(record.model_dump(mode="json"))
     else:
         console.print(f"[green]Recorded rejection:[/green] {exp_id}")
+
+
+def _expand_path_list(items: list[Path] | None) -> list[Path]:
+    out: list[Path] = []
+    for item in items or []:
+        text = str(item)
+        if "," in text:
+            for part in text.split(","):
+                stripped = part.strip()
+                if stripped:
+                    out.append(Path(stripped))
+        else:
+            out.append(item)
+    return out
+
+
+@app.command()
+def report(
+    out_pdf: Annotated[Path, typer.Option("--out-pdf", help="Destination PDF path.")],
+    measured: Annotated[
+        list[Path] | None,
+        typer.Option("--measured", help="Calibrated measured.md path(s); repeat or comma-separate."),
+    ] = None,
+    ledgers: Annotated[
+        list[Path] | None,
+        typer.Option("--ledgers", help="Campaign or judge ledger.jsonl path(s); repeat or comma-separate."),
+    ] = None,
+    e2e_stock: Annotated[
+        Path | None,
+        typer.Option("--e2e-stock", help="Baseline/stock 6-dimension E2E JSON."),
+    ] = None,
+    e2e_kf: Annotated[
+        Path | None,
+        typer.Option("--e2e-kf", help="KernelForge-accelerated 6-dimension E2E JSON."),
+    ] = None,
+    title: Annotated[
+        str,
+        typer.Option("--title", help="Report cover title."),
+    ] = "KernelForge Hardware & Kernel Forensic Report",
+    lang: Annotated[
+        str,
+        typer.Option("--lang", help="Report language: en or zh."),
+    ] = "en",
+    sections: Annotated[
+        str,
+        typer.Option("--sections", help="Dynamic section selector: auto, all, or comma-separated keys."),
+    ] = "auto",
+    out_html: Annotated[
+        Path | None,
+        typer.Option("--out-html", help="Optional HTML output path (defaults beside --out-pdf)."),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit JSON summary.")] = False,
+) -> None:
+    """Generate a publication-grade HTML5/SVG/PDF forensic hardware & kernel report."""
+    try:
+        eff_lang = lang.strip().lower()
+        if eff_lang not in ("en", "zh"):
+            raise ConfigError(f"Unsupported --lang {lang!r} (expected 'en' or 'zh').")
+        if (e2e_stock is None) != (e2e_kf is None):
+            raise ConfigError("Pass both --e2e-stock and --e2e-kf together (or omit both).")
+        m_paths = _expand_path_list(measured)
+        l_paths = _expand_path_list(ledgers)
+        analysis = analyze_report(
+            measured_paths=m_paths,
+            ledger_paths=l_paths,
+            e2e_stock_path=e2e_stock,
+            e2e_kf_path=e2e_kf,
+            title=title,
+        )
+        res = render_manual_pdf(
+            analysis,
+            out_pdf=out_pdf,
+            out_html=out_html,
+            lang=eff_lang,
+            sections=sections,
+        )
+    except Exception as exc:
+        _fail(str(exc))
+
+    if as_json:
+        _emit_json(
+            {
+                **res.model_dump(mode="json"),
+                "executive_summary": analysis.executive_summary,
+            }
+        )
+    else:
+        console.print(
+            f"[green]Report generated[/green] ({res.page_count} pages): {res.pdf_path}"
+        )
+        console.print(f"  HTML   : {res.html_path}")
+        console.print(f"  Browser: {res.browser_path}")
+
+
+@app.command()
+def verify(
+    repo: Annotated[Path | None, typer.Option("--repo", help="Git repository containing baseline and candidate commits.")] = None,
+    base_sha: Annotated[str | None, typer.Option("--base-sha", help="Baseline git commit SHA.")] = None,
+    cand_sha: Annotated[str | None, typer.Option("--cand-sha", help="Candidate git commit SHA.")] = None,
+    allowed_paths: Annotated[list[str] | None, typer.Option("--allowed-paths", help="Allowed modified file globs.")] = None,
+    allowed_vendor_libs: Annotated[list[str] | None, typer.Option("--allowed-vendor-libs", help="Explicitly allowlisted vendor libs.")] = None,
+    ledger: Annotated[Path | None, typer.Option("--ledger", help="Campaign or AppendOnlyLedger JSONL path.")] = None,
+    measured: Annotated[Path | None, typer.Option("--measured", help="Calibrated measured.md path for SOL check.")] = None,
+    e2e_stock: Annotated[Path | None, typer.Option("--e2e-stock", help="Baseline E2E serving JSON.")] = None,
+    e2e_kf: Annotated[Path | None, typer.Option("--e2e-kf", help="Candidate E2E serving JSON.")] = None,
+    baseline_tier: Annotated[str, typer.Option("--baseline-tier", help="upstream_sota, production_engine, or self_probe.")] = "self_probe",
+    sol_tolerance: Annotated[float, typer.Option("--sol-tolerance", help="Maximum allowed ratio vs SOL ceiling.")] = 1.02,
+    require_e2e: Annotated[bool, typer.Option("--require-e2e", help="Fail if E2E serving JSON pair is omitted.")] = False,
+    require_bitwise: Annotated[bool, typer.Option("--require-bitwise", help="Fail if greedy output SHA-256 hashes differ.")] = False,
+    allow_fast_math: Annotated[bool, typer.Option("--allow-fast-math", help="Permit fast-math compiler flags.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit JSON audit report.")] = False,
+) -> None:
+    """Run independent mechanical anti-cheat verification on git diff, ledger, SOL, and E2E parity."""
+    if baseline_tier not in ("upstream_sota", "production_engine", "self_probe"):
+        _fail(f"Unsupported --baseline-tier {baseline_tier!r}")
+    if (e2e_stock is None) != (e2e_kf is None):
+        _fail("Pass both --e2e-stock and --e2e-kf together (or omit both).")
+    result = verify_campaign(
+        repo=repo,
+        base_sha=base_sha,
+        cand_sha=cand_sha,
+        allowed_paths=allowed_paths or (),
+        allowed_vendor_libs=allowed_vendor_libs or (),
+        ledger_path=ledger,
+        measured_path=measured,
+        e2e_stock_path=e2e_stock,
+        e2e_kf_path=e2e_kf,
+        baseline_tier=baseline_tier,  # type: ignore[arg-type]
+        sol_tolerance_ratio=sol_tolerance,
+        require_e2e=require_e2e,
+        require_bitwise=require_bitwise,
+        allow_fast_math=allow_fast_math,
+    )
+    if as_json:
+        _emit_json(result.model_dump(mode="json"))
+    else:
+        badge = "[green]PASS[/green]" if result.passed else "[red]FAIL[/red]"
+        console.print(f"Verification {badge} (tier={result.baseline_tier}, e2e={result.e2e_status})")
+        for chk in result.checks:
+            console.print(f"  - [{chk.status}] {chk.name}: {chk.detail}")
+    if not result.passed:
+        raise typer.Exit(code=1)
 
 
 def main() -> None:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""KernelForge: multi-OS, hardware-calibrated, engine-agnostic GPU kernel factory."""
+"""KernelForge: multi-OS, hardware-calibrated, engine-agnostic GPU kernel toolkit."""
 
 from __future__ import annotations
 

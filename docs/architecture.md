@@ -1,7 +1,7 @@
 # Architecture
 
 KernelForge separates **orchestration**, **hardware backends**, **anti-cheat verification**, and **domain
-knowledge** into decoupled layers so the same factory runs unmodified across three GPU ecosystems —
+knowledge** into decoupled layers so the same tool runs unmodified across three GPU ecosystems —
 **NVIDIA CUDA**, **Apple Metal 4**, and **AMD ROCm/HIP** — and across local Linux, macOS Apple Silicon,
 native Windows, Docker, and headless multi-OS remote hosts (for example a controller connected over a
 **40 Gbps** USB4/TB5 link to a dual-OS Windows + WSL2 GPU host).
@@ -21,7 +21,7 @@ flowchart TD
     CUDA["CudaBackend (cpp/ + calibration/ + ProfilerBridge)"]
     METAL["MetalBackend (metal/ + MetalProfilerBridge / xctrace)"]
     ROCM["RocmBackend (rocm/ + RocmProfilerBridge / rocprofv3)"]
-    AG["Pluggable Agent Backends (agy, codex, claude, openai_compat, mock)"]
+    AG["Pluggable Agent Backends (agy, codex, claude, openai_compat)"]
     MEM["Persistent Memory & Skills (ExperimentMemory, skills/*-hardware)"]
     BRK["SingleGpuBroker (lockfile, service pause/resume, clock lock)"]
     EXEC["Multi-OS Executors (local linux/macos/windows, ssh linux/windows, docker)"]
@@ -82,8 +82,8 @@ environments install only the toolchains they run.
 | `src/kernelforge/judge/` | 5-stage anti-cheat evaluator & SHA-256 hash-chained ledger | Physically isolated build dir, opaque Stage 3 holdout, Stage 4 `graph_rebind` / `rebind_verified` + baseline re-probe drift check (<= 3%) |
 | `src/kernelforge/acceptance/` | Pre-merge engine safety gates | `pdl_race_control` positive control, speculative `tree_audit`, offline/online KL + full-thinking zero-truncation check, VRAM leak gate |
 | `src/kernelforge/memory/` | Deduplicated persistent experiment memory | Stores rejected hypotheses and verified patterns as JSONL, formatted into fresh-session optimizer prompts |
-| `src/kernelforge/agents/` | Pluggable LLM agent backends | Full-thinking, zero-truncation invocation contract; verified headless `agy` CLI wrapper + `codex`, `claude`, `openai_compat`, `mock` |
-| `src/kernelforge/workflows/` | Automated 4-stage campaign orchestration | `engine_to_kernel` -> `RalphLoop` / `FlameChase` -> `kernel_to_engine` -> `campaign` |
+| `src/kernelforge/agents/` | Pluggable LLM agent backends | Full-thinking, zero-truncation invocation contract; headless `agy` CLI wrapper + `codex`, `claude`, `openai_compat` |
+| `src/kernelforge/workflows/` | Automated 4-stage campaign orchestration | `engine_to_kernel` -> `iterative` / `alternating` optimization loop -> `kernel_to_engine` -> `campaign` |
 
 ## Four-Stage Campaign Loop
 
@@ -94,8 +94,8 @@ environments install only the toolchains they run.
    hotspots by uncaptured Roofline headroom, synthesize a `TaskContract` + standalone harness + opaque holdout
    manifest outside the agent workspace, and pass a fresh read-only `reviewer` audit (auto-repair loop up to
    `max_review_rounds=2`).
-3. **Optimize (`optimize.py`):** Run fresh-context rounds under `RalphLoop` (single optimizer role) or
-   `FlameChase` (alternating architect + optimizer roles on the same git cell). Every candidate passes through
+3. **Optimize (`optimize.py`):** Run fresh-context rounds under `--mode iterative` (single optimizer role) or
+   `--mode alternating` (two alternating roles on the same git checkout). Every candidate passes through
    `IsolatedJudge`; regressions or failures reset the working tree to the best verified commit and record
    structural failures in `ExperimentMemory`.
 4. **Kernel-to-Engine (`kernel_to_engine.py`):** `Intake` (read-only cross-model audit) -> `Pilot` (reversible

@@ -19,6 +19,7 @@ VerifierKind = Literal["allclose", "topk", "exact", "fp32_rel", "kl_max"]
 RunnerKind = Literal["cpp_cupti", "python_cupti"]
 TimingMode = Literal["cuda_graph", "eager"]
 SanitizerTool = Literal["memcheck", "racecheck", "initcheck", "synccheck"]
+BaselineTier = Literal["upstream_sota", "production_engine", "self_probe"]
 
 
 class OutputTolerance(BaseModel):
@@ -45,6 +46,8 @@ class WorkloadSpec(BaseModel):
     axis_values: dict[str, int | float | str] = Field(default_factory=dict)
     timed: bool = True
     weight: float = Field(default=1.0, gt=0.0)
+    bytes_moved: float | None = Field(default=None, gt=0.0)
+    flops: float | None = Field(default=None, gt=0.0)
 
 
 class SizePolicy(BaseModel):
@@ -85,8 +88,13 @@ class TaskContract(BaseModel):
     baseline_build_cmd: list[str] | str | None = None
     baseline_run_cmd: list[str] | str | None = None
     allowed_source_paths: list[str] = Field(default_factory=list)
+    allowed_vendor_libs: list[str] = Field(default_factory=list)
     forbidden_flags: list[str] = Field(default_factory=list)
     allow_fast_math: bool = False
+    baseline_tier: BaselineTier = "self_probe"
+    sol_bw_gb_s: float | None = Field(default=None, gt=0.0)
+    sol_tflops: float | None = Field(default=None, gt=0.0)
+    sol_tolerance_ratio: float = Field(default=1.02, ge=1.0)
     sanitizer_check: bool = False
     sanitizer_tools: list[SanitizerTool] = Field(default_factory=lambda: ["memcheck"])
     max_baseline_drift_pct: float = Field(default=3.0, ge=0.0)

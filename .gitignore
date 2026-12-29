@@ -41,3 +41,6 @@ calibration.local.json
 Thumbs.db
 .vscode/
 .idea/
+
+reports/
+*.pdf

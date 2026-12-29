@@ -19,10 +19,10 @@ ExecutorKind = Literal[
     "ssh_windows",
     "docker",
 ]
-AgentBackendKind = Literal["agy", "codex", "claude", "openai_compat", "mock"]
+AgentBackendKind = Literal["agy", "codex", "claude", "openai_compat"]
 NcuPreset = Literal["roofline_and_stalls", "full", "custom"]
 TimingMode = Literal["cuda_graph", "eager", "metal_gpu", "hip_graph"]
-CampaignMode = Literal["ralph_loop", "flame_chase"]
+CampaignMode = Literal["iterative", "alternating", "ralph_loop", "flame_chase"]
 ClockTarget = int | Literal["auto_max_stable"] | None
 
 
@@ -172,6 +172,15 @@ class AgentRoleSpec(BaseModel):
     timeout_s: float = Field(default=900.0, gt=0.0)
     extra_args: list[str] = Field(default_factory=list)
 
+    @field_validator("effort")
+    @classmethod
+    def _reject_effort_downgrade(cls, value: str | None) -> str | None:
+        if value is not None and value.strip().lower() in {"none", "minimal", "low"}:
+            raise ValueError(
+                f"AgentRoleSpec.effort={value!r} is disallowed; reasoning effort must not be downgraded."
+            )
+        return value
+
 
 class CampaignSpec(BaseModel):
     """End-to-end automated kernel optimization campaign policy."""
@@ -181,7 +190,7 @@ class CampaignSpec(BaseModel):
     name: str
     max_rounds: int = Field(default=8, ge=1)
     stall_rounds: int = Field(default=3, ge=1)
-    mode: CampaignMode = "ralph_loop"
+    mode: CampaignMode = "iterative"
     top_n_hotspots: int = Field(default=8, ge=1)
     min_headroom_pct: float = Field(default=5.0, ge=0.0, le=100.0)
     max_baseline_drift_pct: float = Field(default=3.0, gt=0.0)
