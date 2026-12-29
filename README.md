@@ -50,6 +50,8 @@ powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 
 ### Prompt You Can Paste Into an AI Coding Assistant
 
+This repository also ships [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), and [`.agents/skills/kernelforge/SKILL.md`](.agents/skills/kernelforge/SKILL.md), so coding assistants that support those conventions discover the workflow automatically after cloning.
+
 ```text
 Clone https://github.com/Lena-Lyn/kernelforge.git, run `bash scripts/bootstrap.sh` (or `scripts/bootstrap.ps1` on Windows), copy the closest template from `profiles/examples/` into `profiles/local/machine.yaml`, fill in my GPU host and model settings using environment variables for secrets, and verify with `uv run kf doctor --profile profiles/local/machine.yaml --backend auto`.
 ```
@@ -123,7 +125,7 @@ Summary of local campaign ledgers:
 - **CUDA NVFP4 Window GEMM (`nvfp4_window_gemm.cuh`, `production_engine`)**: `80.70 -> 66.94 us` (`1.206x` 3-repeat interleaved; `81.03 -> 66.71 us` ledger; `cupti_verified=true`, `rebind_verified=true`, `holdout=PASS`). Merged into `Lena-Lyn/lumenfold` (`3ce8d58`).
 - **CUDA GQA Decode W24 (`gqa_attention_decode_d128_g16_w24.cuh`, `production_engine`)**: `47.74 -> 31.32 us` (`1.524x` 3-repeat interleaved; `cupti_verified=true`, `rebind_verified=true`, `holdout=PASS`). Merged into `Lena-Lyn/lumenfold` (`3ce8d58`).
 - **CUDA Sparse TC Attention (`sdsa_attend_tc.cuh`, `production_engine`)**: `94.41 -> 35.13 us` (`2.687x` micro-kernel; `94.14 -> 35.13 us` ledger; parity `0 FAILED`). **Rejected at full-model E2E**: 2-repeat `basalt-bench.exe` regressed `tg_conv` `367 -> 339 tok/s` (`-7.6%`), `tg_prose` `347 -> 327 tok/s` (`-5.8%`), `pp65536` (`-1.1%`), and `pp131072` (`-1.4%`). Reverted; never deployed.
-- **Metal 4 Sparse Attention (`oMLX` `0.8.10.dev1` DeepSeek-V4.1 `steel_packed_sparse_attention.h`, `upstream_sota`)**: standalone `1477.42 -> 726.33 us` (`2.034x` 3-repeat interleaved, `kf verify` passed); isolated in-engine `omlx.custom_kernels.attention.fast.packed_sparse_attention` dispatch `1464.95 -> 710.30 us` (`2.063x` 3-repeat interleaved; `rel_l2=0.00163..0.00167`). **Rounding disclosure:** the candidate preserves BF16 PV rounding exactly at tile width `BK=16` (`9.85e-6` RMS vs `bk=16` oracle), but differs from upstream `test_deepseek_v41_attention_rounding.py`'s hardcoded `bk=64` tile oracle (`2.77e-4` RMS, `ratio=0.42..0.72` vs `< 0.2` threshold, though `2.4x` closer than unrounded FP32). Live `/Applications/oMLX.app` was not modified.
+- **Metal 4 Sparse Attention (`oMLX` `0.8.10.dev1` DeepSeek-V4.1 `steel_packed_sparse_attention.h`, `upstream_sota`)**: standalone `1440.19 -> 888.93 us` (`1.620x`, `holdout=PASS`, `rebind_verified=True`, `kf verify` passed); isolated in-engine `omlx.custom_kernels.attention.fast.packed_sparse_attention` dispatch `1577.05 -> 871.19 us` (**`1.810x`** 3-repeat interleaved: `decode_w4k 1.652x`, `decode_w16k 2.168x`, `prefill_mid 1.721x`, `prefill_long 1.742x`; **`rel_l2=1.6e-5..5.8e-5`**, `max_abs_err<=0.00195`). **Exact BK=64 rounding:** passes upstream `test_deepseek_v41_attention_rounding.py` unmodified (**`3/3 PASS`**, `ratio=0.0133..0.0278`, `< 0.2` threshold). Notarized `/Applications/oMLX.app` was left untouched to preserve code signing.
 - **Honest `no_gain` and ceiling results (not deployed):**
   - **Metal 4 Upstream MLX Q4/Q8 Matvec (`affine_qmv_fast`)**: idle same-window 3-repeat A/B measured `61.09 -> 61.38 us` (`0.9953x`); upstream MLX already achieves `655.34 GB/s` (`95.5%` of M3 Ultra's calibrated `686.10 GB/s` DRAM read ceiling).
   - **Metal 4 `oMLX` `qmm` and `gdn`**: `no_gain` across rounds (rejected and reverted).
@@ -141,7 +143,8 @@ Controlled 3-repeat `T=0.0` end-to-end A/B on RTX 5090 (`Lena-Lyn/lumenfold`, `5
 | `struct_t0` decode (tok/s) | 420.0 | 455.4 | +8.4% |
 | `agent_t1` tool call decode (tok/s) | 837.6 | 896.4 | +7.0% (identical SHA `0822e8a43dff6642`) |
 | `32K` (~48K–51K tok) needle tg (tok/s) | 484.9 | 577.9 | +19.2% (`pp` +0.6%) |
-| `64K` (~97K–106K tok) needle tg (tok/s) | 452.2 | 392.7 | -13.2% (`pp` +1.1%, 44 disk spills, samples `[482.1, 392.7, 350.7]`) |
+| `64K` (~97K–106K tok, varied) needle tg | 452.2 | 392.7 | -13.2% (44 disk spills, samples `[482.1, 392.7, 350.7]`) |
+| `79.5K` fixed-prompt follow-up (`cached=0`, 1 spill/run) | `pp` 11458.6 / `tg` 412.7 | `pp` 11494.0 / `tg` 419.7 | `pp` +0.3% / `tg` +1.7% / `TTFT` -0.3% (3/3 identical SHA) |
 | Concurrency `B=4` `sum_decode` / `TTFT p50` | 754.7 / 79.40 ms | 795.6 / 73.41 ms | +5.4% / -7.5% |
 | Concurrency `B=4` `agg_e2e` (tok/s) | 687.0 | 629.7 | -8.3% (tail-length variance: 13.3K–15.5K vs 12.9K–13.8K out) |
 | Vision 1080p fresh TTFT / decode | 461.27 ms / 335.9 | 449.36 ms / 352.7 | -2.6% / +5.0% (max bbox err 2px vs 3px) |

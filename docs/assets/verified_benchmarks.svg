@@ -6,43 +6,43 @@
 <rect x="155" y="80" width="14" height="10" rx="2" fill="#0f766e"/><text x="175" y="89" font-size="11.5" fill="#334155">Candidate (us)</text>
 <text x="256" y="132" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">CUDA FP8 ViT Attention</text>
 <text x="256" y="148" text-anchor="end" font-size="10" fill="#64748b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">tier=production_engine</text>
-<rect x="270" y="114" width="220.3" height="18" rx="3" fill="#94a3b8"/>
-<text x="498.3" y="127" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">522.16 us</text>
-<rect x="270" y="136" width="175.7" height="18" rx="3" fill="#0f766e"/>
-<text x="453.7" y="149" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">416.41 us</text>
+<rect x="270" y="114" width="204.7" height="18" rx="3" fill="#94a3b8"/>
+<text x="482.7" y="127" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">522.16 us</text>
+<rect x="270" y="136" width="163.2" height="18" rx="3" fill="#0f766e"/>
+<text x="441.2" y="149" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">416.41 us</text>
 <rect x="985" y="121" width="92" height="28" rx="6" fill="#ccfbf1" stroke="#5eead4"/>
 <text x="1031" y="139" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1.25x</text>
 <text x="256" y="194" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">CUDA NVFP4 Window GEMM</text>
 <text x="256" y="210" text-anchor="end" font-size="10" fill="#64748b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">tier=production_engine</text>
-<rect x="270" y="176" width="34.2" height="18" rx="3" fill="#94a3b8"/>
-<text x="312.2" y="189" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">81.03 us</text>
-<rect x="270" y="198" width="28.1" height="18" rx="3" fill="#0f766e"/>
-<text x="306.1" y="211" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">66.71 us</text>
+<rect x="270" y="176" width="31.8" height="18" rx="3" fill="#94a3b8"/>
+<text x="309.8" y="189" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">81.03 us</text>
+<rect x="270" y="198" width="26.1" height="18" rx="3" fill="#0f766e"/>
+<text x="304.1" y="211" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">66.71 us</text>
 <rect x="985" y="183" width="92" height="28" rx="6" fill="#ccfbf1" stroke="#5eead4"/>
 <text x="1031" y="201" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1.21x</text>
 <text x="256" y="256" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">CUDA Sparse TC Attention</text>
 <text x="256" y="272" text-anchor="end" font-size="10" fill="#64748b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">tier=production_engine</text>
-<rect x="270" y="238" width="39.7" height="18" rx="3" fill="#94a3b8"/>
-<text x="317.7" y="251" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">94.14 us</text>
-<rect x="270" y="260" width="14.8" height="18" rx="3" fill="#0f766e"/>
-<text x="292.8" y="273" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">35.13 us</text>
+<rect x="270" y="238" width="36.9" height="18" rx="3" fill="#94a3b8"/>
+<text x="314.9" y="251" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">94.14 us</text>
+<rect x="270" y="260" width="13.8" height="18" rx="3" fill="#0f766e"/>
+<text x="291.8" y="273" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">35.13 us</text>
 <rect x="985" y="245" width="92" height="28" rx="6" fill="#ccfbf1" stroke="#5eead4"/>
 <text x="1031" y="263" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">2.68x</text>
 <text x="256" y="318" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">CUDA GQA Decode (w24)</text>
 <text x="256" y="334" text-anchor="end" font-size="10" fill="#64748b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">tier=production_engine</text>
-<rect x="270" y="300" width="20.2" height="18" rx="3" fill="#94a3b8"/>
-<text x="298.2" y="313" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">47.83 us</text>
-<rect x="270" y="322" width="13.2" height="18" rx="3" fill="#0f766e"/>
-<text x="291.2" y="335" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">31.33 us</text>
+<rect x="270" y="300" width="18.7" height="18" rx="3" fill="#94a3b8"/>
+<text x="296.7" y="313" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">47.83 us</text>
+<rect x="270" y="322" width="12.3" height="18" rx="3" fill="#0f766e"/>
+<text x="290.3" y="335" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">31.33 us</text>
 <rect x="985" y="307" width="92" height="28" rx="6" fill="#ccfbf1" stroke="#5eead4"/>
 <text x="1031" y="325" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1.53x</text>
 <text x="256" y="380" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">Metal 4 Sparse Attn (oMLX)</text>
 <text x="256" y="396" text-anchor="end" font-size="10" fill="#64748b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">tier=upstream_sota</text>
 <rect x="270" y="362" width="618.2" height="18" rx="3" fill="#94a3b8"/>
-<text x="896.2" y="375" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1464.95 us</text>
-<rect x="270" y="384" width="299.7" height="18" rx="3" fill="#0f766e"/>
-<text x="577.7" y="397" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">710.29 us</text>
+<text x="896.2" y="375" font-size="10.5" fill="#475569" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1577.05 us</text>
+<rect x="270" y="384" width="341.5" height="18" rx="3" fill="#0f766e"/>
+<text x="619.5" y="397" font-size="10.5" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">871.19 us</text>
 <rect x="985" y="369" width="92" height="28" rx="6" fill="#ccfbf1" stroke="#5eead4"/>
-<text x="1031" y="387" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">2.06x</text>
+<text x="1031" y="387" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1.81x</text>
 <text x="36" y="480" font-size="11" fill="#64748b">Note: CUDA Sparse TC Attention (2.68x ledger / 2.69x interleaved) was rejected at E2E (-5.8% to -7.6% decode). Upstream MLX Q4 reads 655.3 GB/s (95.5% DRAM).</text>
 </svg>

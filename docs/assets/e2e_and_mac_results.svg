@@ -5,30 +5,33 @@
 <text x="36" y="86" font-size="13" font-weight="700" fill="#0f172a">RTX 5090 Lumenfold (3-Repeat T=0.0 Medians, % Delta)</text>
 <rect x="36" y="98" width="520" height="282" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
 <line x1="311" y1="112" x2="311" y2="358" stroke="#334155" stroke-width="1.4"/>
-<text x="48" y="131" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">conv_t0 decode</text>
-<rect x="311.0" y="119" width="71.7" height="16" rx="3" fill="#0f766e"/>
-<text x="388.7" y="131" text-anchor="start" font-size="10.3" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+9.0%</text>
-<text x="48" y="162" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">struct_t0 decode</text>
-<rect x="311.0" y="150" width="67.4" height="16" rx="3" fill="#0f766e"/>
-<text x="384.4" y="162" text-anchor="start" font-size="10.3" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+8.4%</text>
-<text x="48" y="193" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">agent_t1 decode</text>
-<rect x="311.0" y="181" width="56.2" height="16" rx="3" fill="#0f766e"/>
-<text x="373.2" y="193" text-anchor="start" font-size="10.3" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+7.0%</text>
-<text x="48" y="224" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">32K needle tg</text>
-<rect x="311.0" y="212" width="153.4" height="16" rx="3" fill="#0f766e"/>
-<text x="470.4" y="224" text-anchor="start" font-size="10.3" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+19.2%</text>
-<text x="48" y="255" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">B=4 sum_decode</text>
-<rect x="311.0" y="243" width="43.4" height="16" rx="3" fill="#0f766e"/>
-<text x="360.4" y="255" text-anchor="start" font-size="10.3" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+5.4%</text>
-<text x="48" y="286" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1080p decode</text>
-<rect x="311.0" y="274" width="40.0" height="16" rx="3" fill="#0f766e"/>
-<text x="357.0" y="286" text-anchor="start" font-size="10.3" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+5.0%</text>
-<text x="48" y="317" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">B=4 agg_e2e*</text>
-<rect x="244.3" y="305" width="66.7" height="16" rx="3" fill="#dc2626"/>
-<text x="238.3" y="317" text-anchor="end" font-size="10.3" font-weight="700" fill="#dc2626" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">-8.3%</text>
-<text x="48" y="348" font-size="11" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">64K needle tg*</text>
-<rect x="205.7" y="336" width="105.3" height="16" rx="3" fill="#dc2626"/>
-<text x="199.7" y="348" text-anchor="end" font-size="10.3" font-weight="700" fill="#dc2626" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">-13.2%</text>
+<text x="48" y="124" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">conv_t0 decode</text>
+<rect x="311.0" y="113" width="71.7" height="15" rx="3" fill="#0f766e"/>
+<text x="388.7" y="124" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+9.0%</text>
+<text x="48" y="152" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">struct_t0 decode</text>
+<rect x="311.0" y="141" width="67.4" height="15" rx="3" fill="#0f766e"/>
+<text x="384.4" y="152" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+8.4%</text>
+<text x="48" y="180" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">agent_t1 decode</text>
+<rect x="311.0" y="169" width="56.2" height="15" rx="3" fill="#0f766e"/>
+<text x="373.2" y="180" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+7.0%</text>
+<text x="48" y="208" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">32K needle tg</text>
+<rect x="311.0" y="197" width="153.4" height="15" rx="3" fill="#0f766e"/>
+<text x="470.4" y="208" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+19.2%</text>
+<text x="48" y="236" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">B=4 sum_decode</text>
+<rect x="311.0" y="225" width="43.4" height="15" rx="3" fill="#0f766e"/>
+<text x="360.4" y="236" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+5.4%</text>
+<text x="48" y="264" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">1080p decode</text>
+<rect x="311.0" y="253" width="40.0" height="15" rx="3" fill="#0f766e"/>
+<text x="357.0" y="264" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+5.0%</text>
+<text x="48" y="292" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">79.5K fixed tg</text>
+<rect x="311.0" y="281" width="13.6" height="15" rx="3" fill="#0f766e"/>
+<text x="330.6" y="292" text-anchor="start" font-size="10.1" font-weight="700" fill="#0f766e" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">+1.7%</text>
+<text x="48" y="320" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">B=4 agg_e2e*</text>
+<rect x="244.3" y="309" width="66.7" height="15" rx="3" fill="#dc2626"/>
+<text x="238.3" y="320" text-anchor="end" font-size="10.1" font-weight="700" fill="#dc2626" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">-8.3%</text>
+<text x="48" y="348" font-size="10.8" fill="#1e293b" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">64K varied*</text>
+<rect x="205.7" y="337" width="105.3" height="15" rx="3" fill="#dc2626"/>
+<text x="199.7" y="348" text-anchor="end" font-size="10.1" font-weight="700" fill="#dc2626" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">-13.2%</text>
 <text x="580" y="86" font-size="13" font-weight="700" fill="#0f172a">Gate Decisions Across Engines (Windows &amp; macOS)</text>
 <rect x="580" y="98" width="504" height="282" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
 <rect x="592" y="112" width="480" height="74" rx="6" fill="#ffffff" stroke="#dc2626" stroke-width="1.6"/>
@@ -40,14 +43,14 @@
 <rect x="592" y="198" width="480" height="74" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
 <text x="604" y="219" font-size="12" font-weight="700" fill="#0f172a">Mac M3 Ultra oMLX (DeepSeek-V4.1 Sparse Attn)</text>
 <rect x="942" y="206" width="118" height="19" rx="4" fill="#0f766e"/>
-<text x="1001" y="219" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">VERIFIED 2.06x</text>
-<text x="604" y="242" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">In-engine dispatch: 1465.0 -&gt; 710.3 us (2.062x)</text>
-<text x="604" y="259" font-size="10" fill="#64748b">Exact vs bk=16 oracle (9.85e-6 RMS); differs from upstream bk=64 check (2.77e-4 RMS)</text>
+<text x="1001" y="219" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">VERIFIED 1.81x</text>
+<text x="604" y="242" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">In-engine dispatch: 1577.1 -&gt; 871.2 us (1.810x)</text>
+<text x="604" y="259" font-size="10" fill="#64748b">Exact BK=64 rounding: 3/3 upstream oracle PASS (rel_l2=1.6e-5..5.8e-5)</text>
 <rect x="592" y="284" width="480" height="74" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
 <text x="604" y="305" font-size="12" font-weight="700" fill="#0f172a">Mac M3 Ultra Upstream MLX (affine_qmv_fast)</text>
 <rect x="942" y="292" width="118" height="19" rx="4" fill="#64748b"/>
 <text x="1001" y="305" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">NO GAIN (CEILING)</text>
 <text x="604" y="328" font-size="10.4" fill="#334155" font-family=""SF Mono", Menlo, Monaco, Consolas, monospace">Idle 3x A/B: 61.09 -&gt; 61.38 us (0.9953x)</text>
 <text x="604" y="345" font-size="10" fill="#64748b">Upstream already hits 655.3 GB/s (95.5% of measured 686.1 GB/s DRAM read ceiling)</text>
-<text x="36" y="422" font-size="10.8" fill="#64748b">*64K tg had 44 disk spills and wide samples [482.1, 392.7, 350.7] vs [448.4, 455.4, 452.2]. B=4 agg_e2e reflects longest-tail output length (13.3K-15.5K vs 12.9K-13.8K).</text>
+<text x="36" y="422" font-size="10.4" fill="#64748b">*Follow-up fixed-prompt 79.5K check (cached=0, 1 spill/run, 3/3 identical SHA) measured +1.7% tg / +0.3% pp, clearing the earlier 97K-106K 44-spill variance.</text>
 </svg>

@@ -304,6 +304,7 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
     def _pct(a: float, b: float) -> float:
         return (b - a) / max(a, 1e-9) * 100.0
 
+    lf_64 = json.loads((REPO_ROOT / "campaigns/overnight-5090/e2e_lumenfold_64k_controlled.json").read_text(encoding="utf-8"))
     lf_bars = [
         ("conv_t0 decode", _pct(lf_s["summary"]["decode"]["conv_t0"]["decode_tok_s"]["median"], lf_k["summary"]["decode"]["conv_t0"]["decode_tok_s"]["median"])),
         ("struct_t0 decode", _pct(lf_s["summary"]["decode"]["struct_t0"]["decode_tok_s"]["median"], lf_k["summary"]["decode"]["struct_t0"]["decode_tok_s"]["median"])),
@@ -311,8 +312,9 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
         ("32K needle tg", _pct(lf_s["summary"]["prefill"]["32768"]["decode_tok_s"]["median"], lf_k["summary"]["prefill"]["32768"]["decode_tok_s"]["median"])),
         ("B=4 sum_decode", _pct(lf_s["summary"]["concurrency_b4"]["sum_decode_tok_s"]["median"], lf_k["summary"]["concurrency_b4"]["sum_decode_tok_s"]["median"])),
         ("1080p decode", _pct(lf_s["summary"]["multimodal"]["1080p_fresh"]["decode_tok_s"]["median"], lf_k["summary"]["multimodal"]["1080p_fresh"]["decode_tok_s"]["median"])),
+        ("79.5K fixed tg", float(lf_64["comparison"]["tg_delta_pct"])),
         ("B=4 agg_e2e*", _pct(lf_s["summary"]["concurrency_b4"]["agg_e2e_tok_s"]["median"], lf_k["summary"]["concurrency_b4"]["agg_e2e_tok_s"]["median"])),
-        ("64K needle tg*", _pct(lf_s["summary"]["prefill"]["65536"]["decode_tok_s"]["median"], lf_k["summary"]["prefill"]["65536"]["decode_tok_s"]["median"])),
+        ("64K varied*", _pct(lf_s["summary"]["prefill"]["65536"]["decode_tok_s"]["median"], lf_k["summary"]["prefill"]["65536"]["decode_tok_s"]["median"])),
     ]
 
     w, h = 1120, 440
@@ -331,15 +333,15 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
     scale_px = 8.0  # 1% -> 8 px (covers -16% to +22% cleanly)
     parts.append(f'<line x1="{zero_x}" y1="{ly+14}" x2="{zero_x}" y2="{ly+lh-22}" stroke="#334155" stroke-width="1.4"/>')
     for i, (lbl, delta) in enumerate(lf_bars):
-        by = ly + 18 + i * 31
+        by = ly + 12 + i * 28
         col = "#0f766e" if delta >= 0 else "#dc2626"
         bw = abs(delta) * scale_px
         bx = zero_x if delta >= 0 else zero_x - bw
-        parts.append(f'<text x="{lx+12}" y="{by+15}" font-size="11" fill="#1e293b" font-family="{FONT_MONO}">{_esc(lbl)}</text>')
-        parts.append(f'<rect x="{bx:.1f}" y="{by+3}" width="{max(bw, 2.0):.1f}" height="16" rx="3" fill="{col}"/>')
+        parts.append(f'<text x="{lx+12}" y="{by+14}" font-size="10.8" fill="#1e293b" font-family="{FONT_MONO}">{_esc(lbl)}</text>')
+        parts.append(f'<rect x="{bx:.1f}" y="{by+3}" width="{max(bw, 2.0):.1f}" height="15" rx="3" fill="{col}"/>')
         tx = (bx + bw + 6) if delta >= 0 else (bx - 6)
         anchor = "start" if delta >= 0 else "end"
-        parts.append(f'<text x="{tx:.1f}" y="{by+15}" text-anchor="{anchor}" font-size="10.3" font-weight="700" fill="{col}" font-family="{FONT_MONO}">{delta:+.1f}%</text>')
+        parts.append(f'<text x="{tx:.1f}" y="{by+14}" text-anchor="{anchor}" font-size="10.1" font-weight="700" fill="{col}" font-family="{FONT_MONO}">{delta:+.1f}%</text>')
 
     # Right: Honest Outcomes Card Stack (Basalt Rejected, oMLX 2.06x, MLX 95.5% ceiling)
     rx, ry, rw, rh = 580, 98, 504, 282
@@ -356,9 +358,9 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
         (
             "Mac M3 Ultra oMLX (DeepSeek-V4.1 Sparse Attn)",
             "#0f766e",
-            "VERIFIED 2.06x",
+            "VERIFIED 1.81x",
             f"In-engine dispatch: {omlx_ab['geomean_stock_us']:.1f} -> {omlx_ab['geomean_patched_us']:.1f} us ({omlx_ab['geomean_speedup_x']:.3f}x)",
-            "Exact vs bk=16 oracle (9.85e-6 RMS); differs from upstream bk=64 check (2.77e-4 RMS)",
+            "Exact BK=64 rounding: 3/3 upstream oracle PASS (rel_l2=1.6e-5..5.8e-5)",
         ),
         (
             "Mac M3 Ultra Upstream MLX (affine_qmv_fast)",
@@ -378,8 +380,8 @@ def _build_e2e_and_mac_svg() -> tuple[str, int, int]:
         parts.append(f'<text x="{rx+24}" y="{cy+61}" font-size="10" fill="#64748b">{_esc(line2)}</text>')
 
     parts.append(
-        f'<text x="36" y="{h-18}" font-size="10.8" fill="#64748b">'
-        '*64K tg had 44 disk spills and wide samples [482.1, 392.7, 350.7] vs [448.4, 455.4, 452.2]. B=4 agg_e2e reflects longest-tail output length (13.3K-15.5K vs 12.9K-13.8K).'
+        f'<text x="36" y="{h-18}" font-size="10.4" fill="#64748b">'
+        '*Follow-up fixed-prompt 79.5K check (cached=0, 1 spill/run, 3/3 identical SHA) measured +1.7% tg / +0.3% pp, clearing the earlier 97K-106K 44-spill variance.'
         '</text>'
     )
     parts.append("</svg>")

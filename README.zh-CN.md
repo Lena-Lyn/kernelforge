@@ -50,6 +50,8 @@ powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 
 ### 可直接发给 AI 编程助手的部署指令
 
+本仓库已内置 [`AGENTS.md`](AGENTS.md)、[`CLAUDE.md`](CLAUDE.md) 与 [`.agents/skills/kernelforge/SKILL.md`](.agents/skills/kernelforge/SKILL.md)，支持这些规范的 AI 编程助手克隆后会自动识别工具用法与防作弊规则。
+
 ```text
 请克隆 https://github.com/Lena-Lyn/kernelforge.git，执行 `bash scripts/bootstrap.sh`（Windows 执行 `scripts/bootstrap.ps1`），从 `profiles/examples/` 复制最接近我机器的模板到 `profiles/local/machine.yaml`，通过环境变量配置密钥和路径，然后运行 `uv run kf doctor --profile profiles/local/machine.yaml --backend auto` 确认环境正常。
 ```
@@ -123,7 +125,7 @@ uv run kf report \
 - **CUDA NVFP4 窗口 GEMM（`nvfp4_window_gemm.cuh`，`production_engine`）**：`80.70 -> 66.94 us`（3 轮交替 `1.206x`；账本 `81.03 -> 66.71 us`；`cupti_verified=true`、`rebind_verified=true`、`holdout=PASS`）。已合并至 `Lena-Lyn/lumenfold`（`3ce8d58`）。
 - **CUDA GQA 解码 W24（`gqa_attention_decode_d128_g16_w24.cuh`，`production_engine`）**：`47.74 -> 31.32 us`（3 轮交替 `1.524x`；`cupti_verified=true`、`rebind_verified=true`、`holdout=PASS`）。已合并至 `Lena-Lyn/lumenfold`（`3ce8d58`）。
 - **CUDA 稀疏 Tensor Core 注意力（`sdsa_attend_tc.cuh`，`production_engine`）**：`94.41 -> 35.13 us`（微核 `2.687x`；账本 `94.14 -> 35.13 us`；一致性测试 `0 FAILED`）。**全模型端到端已拒收**：2 轮 `basalt-bench.exe` 导致 `tg_conv` `367 -> 339 tok/s`（`-7.6%`）、`tg_prose` `347 -> 327 tok/s`（`-5.8%`）、`pp65536`（`-1.1%`）与 `pp131072`（`-1.4%`）倒退。已完整回退，未部署。
-- **Metal 4 稀疏打包注意力（`oMLX` `0.8.10.dev1` DeepSeek-V4.1 `steel_packed_sparse_attention.h`，`upstream_sota`）**：独立微基准 `1477.42 -> 726.33 us`（3 轮交替 `2.034x`，已通过 `kf verify`）；隔离目录内通过 `omlx.custom_kernels.attention.fast.packed_sparse_attention` 实调 `1464.95 -> 710.30 us`（3 轮交替 `2.063x`，`rel_l2=0.00163..0.00167`）。**舍入边界说明：** 该候选在 `BK=16` 分块下精确保持 BF16 PV 舍入（相对 `bk=16` 参考误差仅 `9.85e-6` RMS），但与上游 `test_deepseek_v41_attention_rounding.py` 中写死 `bk=64` 的分块参考存在差异（`2.77e-4` RMS，`ratio=0.42..0.72` 高于 `< 0.2` 阈值，但仍比未舍入 FP32 近 `2.4x`）。未改动在线 `/Applications/oMLX.app`。
+- **Metal 4 稀疏打包注意力（`oMLX` `0.8.10.dev1` DeepSeek-V4.1 `steel_packed_sparse_attention.h`，`upstream_sota`）**：独立微基准 `1440.19 -> 888.93 us`（`1.620x`，`holdout=PASS`、`rebind_verified=True`，已通过 `kf verify`）；隔离目录内通过 `omlx.custom_kernels.attention.fast.packed_sparse_attention` 实调 `1577.05 -> 871.19 us`（3 轮交替 **`1.810x`**：`decode_w4k 1.652x`、`decode_w16k 2.168x`、`prefill_mid 1.721x`、`prefill_long 1.742x`，**`rel_l2=1.6e-5..5.8e-5`**、`max_abs_err<=0.00195`）。**精确 BK=64 舍入：** 原封不动通过上游 `test_deepseek_v41_attention_rounding.py`（**`3/3 PASS`**，`ratio=0.0133..0.0278`，远低于 `0.2` 阈值）。为避免破坏苹果公证签名，未改动 `/Applications/oMLX.app`。
 - **如实记录的 `no_gain` 与天花板结果（未部署）：**
   - **Metal 4 上游 MLX Q4/Q8 向量矩阵乘（`affine_qmv_fast`）**：空闲同窗 3 轮交替 A/B 实测 `61.09 -> 61.38 us`（`0.9953x`）；上游 MLX 已跑出 `655.34 GB/s`，达 M3 Ultra 实测 DRAM 读上限 `686.10 GB/s` 的 `95.5%`。
   - **Metal 4 `oMLX` `qmm` 与 `gdn`**：各轮均无净收益（已拒收并回退）。
@@ -141,7 +143,8 @@ RTX 5090 受控 3 轮 `T=0.0` 端到端 A/B（`Lena-Lyn/lumenfold`，`55eaf18` v
 | `struct_t0` 解码 (tok/s) | 420.0 | 455.4 | +8.4% |
 | `agent_t1` 工具调用解码 (tok/s) | 837.6 | 896.4 | +7.0%（哈希完全一致 `0822e8a43dff6642`） |
 | `32K`（~48K–51K tok）捞针解码 (tok/s) | 484.9 | 577.9 | +19.2%（`pp` +0.6%） |
-| `64K`（~97K–106K tok）捞针解码 (tok/s) | 452.2 | 392.7 | -13.2%（`pp` +1.1%，44 次 disk spill，样本 `[482.1, 392.7, 350.7]`） |
+| `64K`（~97K–106K tok，变长）捞针解码 | 452.2 | 392.7 | -13.2%（44 次 disk spill，样本 `[482.1, 392.7, 350.7]`） |
+| `79.5K` 固定 prompt 复核（`cached=0`，单次 1 spill） | `pp` 11458.6 / `tg` 412.7 | `pp` 11494.0 / `tg` 419.7 | `pp` +0.3% / `tg` +1.7% / `TTFT` -0.3%（3/3 哈希完全一致） |
 | 并发 `B=4` `sum_decode` / `TTFT p50` | 754.7 / 79.40 ms | 795.6 / 73.41 ms | +5.4% / -7.5% |
 | 并发 `B=4` `agg_e2e` (tok/s) | 687.0 | 629.7 | -8.3%（长尾输出长度波动：13.3K–15.5K vs 12.9K–13.8K） |
 | 视觉 1080p 新鲜 TTFT / 解码 | 461.27 ms / 335.9 | 449.36 ms / 352.7 | -2.6% / +5.0%（最大框选误差 2px vs 3px） |
