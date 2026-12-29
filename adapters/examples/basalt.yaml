@@ -1,0 +1,42 @@
+# Sanitized adapter template for a Windows MSVC + CUDA hybrid GPU/CPU MoE engine.
+# Copy to profiles/local/adapters/basalt.yaml (gitignored) and fill local paths.
+name: basalt
+executor: win_host
+os_type: windows
+repo_path: "${KF_BASALT_REPO:-D:\\path\\to\\basalt}"
+build_cmd: cmake --build build --config Release --parallel
+bench_configure_cmd: >-
+  cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBUILD_BENCH=ON -DCMAKE_CUDA_ARCHITECTURES=${KF_CUDA_ARCH:-native}
+bench_build_cmd: cmake --build build --config Release --parallel
+bench_build_dir: build
+serve_cmd: "${KF_BASALT_SERVE_CMD:-build\\basalt-server.exe}"
+health_url: "${KF_BASALT_HEALTH_URL:-http://127.0.0.1:8080/health}"
+env_defaults:
+  CUDA_DEVICE_ORDER: PCI_BUS_ID
+feature_flag_template: "BASALT_KF_{TASK}"
+arch_flag_name: CMAKE_CUDA_ARCHITECTURES
+allowed_source_globs:
+  - "src/cuda/**"
+  - "include/cuda/**"
+microbenches:
+  - name: moe_expert_gemm
+    operator: quantized_moe_gemm
+    binary_rel: build/bench_moe_gemm.exe
+    args: ["--batch", "1"]
+    parity_binary_rel: build/test_moe_gemm.exe
+    parity_args: ["--strict"]
+    source_globs:
+      - "src/cuda/moe/**"
+    timing_mode: cuda_graph
+  - name: attn_decode
+    operator: gqa_decode
+    binary_rel: build/bench_attn_decode.exe
+    args: ["--batch", "1"]
+    parity_binary_rel: build/test_attn_decode.exe
+    parity_args: ["--strict"]
+    source_globs:
+      - "src/cuda/attention/**"
+    timing_mode: cuda_graph
+parity_cmd: ctest --test-dir build --output-on-failure
+ab_bench_cmd: "${KF_BASALT_AB_CMD:-}"
+git_branch_prefix: kernelforge/basalt

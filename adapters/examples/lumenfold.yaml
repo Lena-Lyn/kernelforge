@@ -1,0 +1,51 @@
+# Sanitized adapter template for a modular C++/CUDA serving engine with standalone microbenches.
+# Copy to profiles/local/adapters/lumenfold.yaml (gitignored) and fill local paths.
+name: lumenfold
+executor: wsl
+os_type: linux
+repo_path: "${KF_LUMENFOLD_REPO:-/path/to/lumenfold}"
+build_cmd: cmake --build build -j
+bench_configure_cmd: >-
+  cmake -B build -DCMAKE_BUILD_TYPE=Release -DLUMENFOLD_SERVE_BENCH=ON -DLUMENFOLD_SERVE_TESTS=ON -DCMAKE_CUDA_COMPILER=${KF_CUDA_NVCC:-nvcc} -DLUMENFOLD_CUDA_ARCHS=${KF_CUDA_ARCH:-native}
+bench_build_cmd: cmake --build build -j
+bench_build_dir: build
+serve_cmd: "${KF_LUMENFOLD_SERVE_CMD:-./build/lumenfold-engine}"
+health_url: "${KF_LUMENFOLD_HEALTH_URL:-http://127.0.0.1:8000/health}"
+env_defaults:
+  CUDA_DEVICE_ORDER: PCI_BUS_ID
+feature_flag_template: "LUMENFOLD_KF_{TASK}"
+arch_flag_name: LUMENFOLD_CUDA_ARCHS
+allowed_source_globs:
+  - "csrc/src/serve/ops/**"
+  - "csrc/src/serve/core/**"
+microbenches:
+  - name: moe_routing_decode
+    operator: moe_topk_route
+    binary_rel: build/bench_moe_routing
+    args: ["--timing", "cuda_graph"]
+    parity_binary_rel: build/test_moe_routing
+    parity_args: ["--strict"]
+    source_globs:
+      - "csrc/src/serve/ops/moe/**"
+    timing_mode: cuda_graph
+  - name: linear_attn_decode
+    operator: linear_attn_recurrent
+    binary_rel: build/bench_linear_attn
+    args: ["--mode", "decode"]
+    parity_binary_rel: build/test_linear_attn
+    parity_args: ["--strict"]
+    source_globs:
+      - "csrc/src/serve/ops/gated_delta_net/**"
+    timing_mode: cuda_graph
+  - name: gqa_decode_quantized
+    operator: gqa_decode
+    binary_rel: build/bench_gqa_decode
+    args: ["--mode", "decode"]
+    parity_binary_rel: build/test_gqa_decode
+    parity_args: ["--strict"]
+    source_globs:
+      - "csrc/src/serve/ops/attention/**"
+    timing_mode: cuda_graph
+parity_cmd: ctest --test-dir build --output-on-failure
+ab_bench_cmd: "${KF_LUMENFOLD_AB_CMD:-}"
+git_branch_prefix: kernelforge/lumenfold

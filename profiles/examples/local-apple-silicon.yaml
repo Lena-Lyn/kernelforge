@@ -1,0 +1,58 @@
+# Sanitized local Apple Silicon (macOS Metal) machine profile template.
+# Copy to profiles/local/machine.yaml (gitignored) and adjust paths and agent model IDs.
+name: local-apple-silicon
+backend: metal
+
+primary_executor: local_mac
+skills_dir: ../../skills
+memory_dir: ./memory
+campaigns_dir: ./campaigns
+
+executors:
+  local_mac:
+    kind: local_macos
+    default_cwd: "${KF_WORKDIR:-/path/to/workspace}"
+    connect_timeout_s: 15.0
+    env:
+      LANG: en_US.UTF-8
+
+broker:
+  gpu_index: 0
+  lock_file: ./metal0.lock
+  min_free_vram_ratio: 0.85
+  sm_clock_mhz: null
+  mem_clock_mhz: null
+  process_allowlist: []
+  allow_wddm_desktop_holders: false
+  settle_timeout_s: 60.0
+  service_hook: null
+
+profiler:
+  ncu_path: "${KF_NCU_PATH:-ncu}"
+  nsys_path: "${KF_NSYS_PATH:-nsys}"
+  ncu_metrics_preset: roofline_and_stalls
+  custom_metrics: []
+  fallback_windows_executor: null
+  auto_fallback_on_counter_error: false
+  max_kernel_launches: 1
+
+agents:
+  architect:
+    backend: agy
+    model: "${KF_ARCHITECT_MODEL:-set-architect-model-id}"
+    effort: "${KF_AGENT_EFFORT:-xhigh}"
+    timeout_s: 900.0
+  optimizer:
+    backend: agy
+    model: "${KF_OPTIMIZER_MODEL:-set-optimizer-model-id}"
+    effort: "${KF_AGENT_EFFORT:-xhigh}"
+    timeout_s: 1200.0
+  reviewer:
+    backend: agy
+    model: "${KF_REVIEWER_MODEL:-set-reviewer-model-id}"
+    effort: "${KF_AGENT_EFFORT:-xhigh}"
+    timeout_s: 600.0
+
+adapters:
+  llama-cpp-metal: ../../adapters/examples/llama-cpp-metal.yaml
+  mlx-metal: ../../adapters/examples/mlx-metal.yaml

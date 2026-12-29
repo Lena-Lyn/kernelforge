@@ -1,0 +1,43 @@
+# Local private machine/engine profiles and campaign state (never commit)
+profiles/local/
+campaigns/
+*.local.yaml
+*.local.toml
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+
+# C/C++/CUDA build outputs
+build/
+build-*/
+*.o
+*.obj
+*.so
+*.dll
+*.lib
+*.exe
+*.exp
+*.pdb
+*.cubin
+*.ptx
+*.fatbin
+
+# Profiler traces and calibration scratch
+*.ncu-rep
+*.nsys-rep
+*.qdrep
+*.sqlite
+calibration.local.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

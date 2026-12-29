@@ -1,0 +1,44 @@
+# Sanitized adapter template for MLX Apple Metal backend optimization.
+# Copy to profiles/local/adapters/mlx-metal.yaml (gitignored) and fill local paths.
+name: mlx-metal
+executor: local_mac
+os_type: macos
+backend: metal
+repo_path: "${KF_MLX_REPO:-/path/to/mlx}"
+build_cmd: cmake --build build -j
+bench_configure_cmd: >-
+  cmake -B build -DCMAKE_BUILD_TYPE=Release -DMLX_BUILD_METAL=ON -DMLX_BUILD_BENCHMARKS=ON -DMLX_BUILD_TESTS=ON
+bench_build_cmd: cmake --build build --target tests -j
+bench_build_dir: build
+serve_cmd: null
+health_url: null
+env_defaults:
+  MLX_DEFAULT_DEVICE: gpu
+feature_flag_template: "MLX_METAL_KF_{TASK}"
+arch_flag_name: MLX_METAL_JIT
+allowed_source_globs:
+  - "mlx/backend/metal/**"
+microbenches:
+  - name: qmm_decode
+    operator: quantized_matmul
+    binary_rel: build/tests/tests
+    args: ["--test-case=*quantized_matmul*"]
+    parity_binary_rel: build/tests/tests
+    parity_args: ["--test-case=*quantized_matmul*"]
+    source_globs:
+      - "mlx/backend/metal/kernels/quantized*"
+      - "mlx/backend/metal/quantized*"
+    timing_mode: metal_gpu
+  - name: sdpa_decode
+    operator: scaled_dot_product_attention
+    binary_rel: build/tests/tests
+    args: ["--test-case=*sdpa*"]
+    parity_binary_rel: build/tests/tests
+    parity_args: ["--test-case=*sdpa*"]
+    source_globs:
+      - "mlx/backend/metal/kernels/sdpa*"
+      - "mlx/backend/metal/scaled_dot_product_attention*"
+    timing_mode: metal_gpu
+parity_cmd: ctest --test-dir build --output-on-failure
+ab_bench_cmd: "${KF_MLX_AB_CMD:-}"
+git_branch_prefix: kernelforge/mlx-metal

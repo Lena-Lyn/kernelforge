@@ -1,0 +1,42 @@
+# Sanitized adapter template for ggml / llama.cpp Apple Metal backend optimization.
+# Copy to profiles/local/adapters/llama-cpp-metal.yaml (gitignored) and fill local paths.
+name: llama-cpp-metal
+executor: local_mac
+os_type: macos
+backend: metal
+repo_path: "${KF_LLAMACPP_REPO:-/path/to/llama.cpp}"
+build_cmd: cmake --build build -j
+bench_configure_cmd: >-
+  cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=ON -DLLAMA_BUILD_TESTS=ON
+bench_build_cmd: cmake --build build --target test-backend-ops -j
+bench_build_dir: build
+serve_cmd: "${KF_LLAMACPP_SERVE_CMD:-./build/bin/llama-server}"
+health_url: "${KF_LLAMACPP_HEALTH_URL:-http://127.0.0.1:8080/health}"
+env_defaults:
+  GGML_METAL_LOG_LEVEL: "1"
+feature_flag_template: "GGML_METAL_KF_{TASK}"
+arch_flag_name: GGML_METAL_EMBED_LIBRARY
+allowed_source_globs:
+  - "ggml/src/ggml-metal/**"
+microbenches:
+  - name: mul_mat_q_decode
+    operator: quantized_gemv
+    binary_rel: build/bin/test-backend-ops
+    args: ["perf", "-o", "MUL_MAT", "-b", "MTL0"]
+    parity_binary_rel: build/bin/test-backend-ops
+    parity_args: ["test", "-o", "MUL_MAT", "-b", "MTL0"]
+    source_globs:
+      - "ggml/src/ggml-metal/ggml-metal*"
+    timing_mode: metal_gpu
+  - name: flash_attn_ext
+    operator: flash_attention
+    binary_rel: build/bin/test-backend-ops
+    args: ["perf", "-o", "FLASH_ATTN_EXT", "-b", "MTL0"]
+    parity_binary_rel: build/bin/test-backend-ops
+    parity_args: ["test", "-o", "FLASH_ATTN_EXT", "-b", "MTL0"]
+    source_globs:
+      - "ggml/src/ggml-metal/ggml-metal*"
+    timing_mode: metal_gpu
+parity_cmd: ./build/bin/test-backend-ops test -b MTL0
+ab_bench_cmd: "${KF_LLAMACPP_AB_CMD:-}"
+git_branch_prefix: kernelforge/llama-cpp-metal

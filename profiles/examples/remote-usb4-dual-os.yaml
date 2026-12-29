@@ -1,0 +1,108 @@
+# Sanitized remote dual-OS (Windows host + WSL2 Linux) profile template.
+# Designed for a controller connected to a GPU workstation over a 40 Gbps USB4/TB5
+# peer-to-peer link (or standard LAN fallback).
+#
+# Why dual-OS?
+# - WSL2 (ssh_linux) compiles and executes Linux CUDA kernels and serving engines.
+# - Native Windows (ssh_windows) owns the host WDDM driver for nvidia-smi clock locking
+#   (-lgc/-rgc) and provides fallback ncu.exe profiling when WSL2 /dev/dxg blocks PM counters.
+#
+# Copy to profiles/local/machine.yaml (gitignored) and export the required env vars.
+name: remote-usb4-dual-os
+
+primary_executor: wsl
+control_executor: win_host
+skills_dir: ../../skills
+memory_dir: ./memory
+campaigns_dir: ./campaigns
+
+executors:
+  wsl:
+    kind: ssh_linux
+    host: "${KF_WSL_HOST:-gpu-wsl.example.invalid}"
+    user: "${KF_WSL_USER:-gpuuser}"
+    port: 22
+    identity_file: "${KF_SSH_KEY:-~/.ssh/id_ed25519}"
+    ssh_options:
+      - "-o"
+      - "BatchMode=yes"
+      - "-o"
+      - "StrictHostKeyChecking=accept-new"
+      - "-o"
+      - "ConnectTimeout=10"
+    default_cwd: "${KF_WSL_WORKDIR:-/path/to/wsl/workspace}"
+    connect_timeout_s: 15.0
+    env:
+      CUDA_DEVICE_ORDER: PCI_BUS_ID
+      CUDA_HOME: "${KF_WSL_CUDA_HOME:-/path/to/cuda}"
+
+  win_host:
+    kind: ssh_windows
+    host: "${KF_WIN_HOST:-gpu-win.example.invalid}"
+    user: "${KF_WIN_USER:-gpuuser}"
+    port: 22
+    identity_file: "${KF_SSH_KEY:-~/.ssh/id_ed25519}"
+    ssh_options:
+      - "-o"
+      - "BatchMode=yes"
+      - "-o"
+      - "StrictHostKeyChecking=accept-new"
+      - "-o"
+      - "ConnectTimeout=10"
+    default_cwd: "${KF_WIN_WORKDIR:-D:\\path\\to\\win\\workspace}"
+    vcvars_bat: "${KF_WIN_VCVARS:-C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat}"
+    connect_timeout_s: 15.0
+    env:
+      CUDA_DEVICE_ORDER: PCI_BUS_ID
+
+broker:
+  gpu_index: 0
+  lock_file: ./gpu0.lock
+  min_free_vram_ratio: 0.85
+  sm_clock_mhz: auto_max_stable
+  mem_clock_mhz: null
+  # Allowlist benign WDDM desktop holders (e.g. dwm.exe) on workstation GPUs.
+  allow_wddm_desktop_holders: true
+  process_allowlist:
+    - "dwm.exe"
+    - "explorer.exe"
+  settle_timeout_s: 90.0
+  # Optional: gracefully pause/drain and resume a resident serving engine around GPU leases.
+  service_hook:
+    pause_cmd: "${KF_SERVICE_PAUSE_CMD:-}"
+    resume_cmd: "${KF_SERVICE_RESUME_CMD:-}"
+    health_url: "${KF_SERVICE_HEALTH_URL:-http://127.0.0.1:8000/health}"
+    health_timeout_s: 120.0
+    drain_wait_s: 5.0
+
+profiler:
+  ncu_path: "${KF_WSL_NCU_PATH:-ncu}"
+  nsys_path: "${KF_WSL_NSYS_PATH:-nsys}"
+  ncu_metrics_preset: roofline_and_stalls
+  custom_metrics: []
+  # Automatically route standalone ncu profiling to native Windows ncu.exe if WSL2
+  # reports ERR_NVGPUCTRPERM or empty PM counters over the 40 Gbps USB4/TB5 link.
+  fallback_windows_executor: win_host
+  auto_fallback_on_counter_error: true
+  max_kernel_launches: 1
+
+agents:
+  architect:
+    backend: agy
+    model: "${KF_ARCHITECT_MODEL:-set-architect-model-id}"
+    effort: "${KF_AGENT_EFFORT:-xhigh}"
+    timeout_s: 900.0
+  optimizer:
+    backend: agy
+    model: "${KF_OPTIMIZER_MODEL:-set-optimizer-model-id}"
+    effort: "${KF_AGENT_EFFORT:-xhigh}"
+    timeout_s: 1200.0
+  reviewer:
+    backend: agy
+    model: "${KF_REVIEWER_MODEL:-set-reviewer-model-id}"
+    effort: "${KF_AGENT_EFFORT:-xhigh}"
+    timeout_s: 600.0
+
+adapters:
+  lumenfold: ../../adapters/examples/lumenfold.yaml
+  basalt: ../../adapters/examples/basalt.yaml

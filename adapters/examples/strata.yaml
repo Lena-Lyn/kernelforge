@@ -1,0 +1,34 @@
+# Sanitized adapter template for a layered C++/CUDA inference runtime (Linux or Windows).
+# Copy to profiles/local/adapters/strata.yaml (gitignored) and fill local paths.
+name: strata
+executor: local
+os_type: linux
+repo_path: "${KF_STRATA_REPO:-/path/to/strata}"
+build_cmd: cmake --build build -j
+bench_configure_cmd: >-
+  cmake -B build -DCMAKE_BUILD_TYPE=Release -DSTRATA_BUILD_BENCH=ON -DCMAKE_CUDA_ARCHITECTURES=${KF_CUDA_ARCH:-native}
+bench_build_cmd: cmake --build build --target bench_ops -j
+bench_build_dir: build
+serve_cmd: "${KF_STRATA_SERVE_CMD:-./build/strata-server}"
+health_url: "${KF_STRATA_HEALTH_URL:-http://127.0.0.1:8081/health}"
+env_defaults:
+  CUDA_DEVICE_ORDER: PCI_BUS_ID
+feature_flag_template: "STRATA_KF_{TASK}"
+arch_flag_name: CMAKE_CUDA_ARCHITECTURES
+allowed_source_globs:
+  - "src/cuda/**"
+  - "kernels/**"
+microbenches:
+  - name: quantized_matmul
+    operator: quantized_gemm
+    binary_rel: build/bench_ops
+    args: ["--op", "quantized_matmul"]
+    parity_binary_rel: build/test_ops
+    parity_args: ["--op", "quantized_matmul"]
+    source_globs:
+      - "src/cuda/**"
+      - "kernels/**"
+    timing_mode: cuda_graph
+parity_cmd: ctest --test-dir build --output-on-failure
+ab_bench_cmd: "${KF_STRATA_AB_CMD:-}"
+git_branch_prefix: kernelforge/strata

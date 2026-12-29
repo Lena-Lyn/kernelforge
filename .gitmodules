@@ -1,0 +1,3 @@
+[submodule "upstream/kda"]
+	path = upstream/kda
+	url = https://github.com/NVlabs/kda.git

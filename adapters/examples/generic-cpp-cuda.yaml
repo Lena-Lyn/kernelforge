@@ -1,0 +1,31 @@
+# Sanitized generic standalone C++/CUDA repository adapter template.
+name: generic-cpp-cuda
+executor: local
+os_type: linux
+repo_path: "${KF_ENGINE_REPO:-/path/to/cuda-project}"
+build_cmd: cmake --build build -j
+bench_configure_cmd: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_BENCH=ON -DCMAKE_CUDA_ARCHITECTURES=${KF_CUDA_ARCH:-native}
+bench_build_cmd: cmake --build build --target bench_kernels -j
+bench_build_dir: build
+serve_cmd: null
+health_url: null
+env_defaults:
+  CUDA_DEVICE_ORDER: PCI_BUS_ID
+feature_flag_template: "ENABLE_KF_{TASK}"
+arch_flag_name: CMAKE_CUDA_ARCHITECTURES
+allowed_source_globs:
+  - "src/cuda/**"
+  - "include/**"
+microbenches:
+  - name: sample_kernel
+    operator: custom_cuda_op
+    binary_rel: build/bench_kernels
+    args: ["--op", "sample_kernel"]
+    parity_binary_rel: build/test_kernels
+    parity_args: ["--op", "sample_kernel", "--strict"]
+    source_globs:
+      - "src/cuda/**"
+    timing_mode: cuda_graph
+parity_cmd: ctest --test-dir build --output-on-failure
+ab_bench_cmd: null
+git_branch_prefix: kernelforge

@@ -1,0 +1,42 @@
+# Sanitized adapter template for ggml / llama.cpp CUDA backend optimization.
+# Copy to profiles/local/adapters/llama-cpp.yaml (gitignored) and fill local paths.
+name: llama-cpp
+executor: local
+os_type: linux
+repo_path: "${KF_LLAMACPP_REPO:-/path/to/llama.cpp}"
+build_cmd: cmake --build build -j
+bench_configure_cmd: >-
+  cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DLLAMA_BUILD_TESTS=ON -DCMAKE_CUDA_ARCHITECTURES=${KF_CUDA_ARCH:-native}
+bench_build_cmd: cmake --build build --target test-backend-ops -j
+bench_build_dir: build
+serve_cmd: "${KF_LLAMACPP_SERVE_CMD:-./build/bin/llama-server}"
+health_url: "${KF_LLAMACPP_HEALTH_URL:-http://127.0.0.1:8080/health}"
+env_defaults:
+  CUDA_DEVICE_ORDER: PCI_BUS_ID
+feature_flag_template: "GGML_CUDA_KF_{TASK}"
+arch_flag_name: CMAKE_CUDA_ARCHITECTURES
+allowed_source_globs:
+  - "ggml/src/ggml-cuda/**"
+microbenches:
+  - name: mul_mat_q_decode
+    operator: quantized_gemv
+    binary_rel: build/bin/test-backend-ops
+    args: ["perf", "-o", "MUL_MAT", "-b", "CUDA0"]
+    parity_binary_rel: build/bin/test-backend-ops
+    parity_args: ["test", "-o", "MUL_MAT", "-b", "CUDA0"]
+    source_globs:
+      - "ggml/src/ggml-cuda/mmq*"
+      - "ggml/src/ggml-cuda/mmvq*"
+    timing_mode: eager
+  - name: flash_attn_ext
+    operator: flash_attention
+    binary_rel: build/bin/test-backend-ops
+    args: ["perf", "-o", "FLASH_ATTN_EXT", "-b", "CUDA0"]
+    parity_binary_rel: build/bin/test-backend-ops
+    parity_args: ["test", "-o", "FLASH_ATTN_EXT", "-b", "CUDA0"]
+    source_globs:
+      - "ggml/src/ggml-cuda/fattn*"
+    timing_mode: eager
+parity_cmd: ./build/bin/test-backend-ops test -b CUDA0
+ab_bench_cmd: "${KF_LLAMACPP_AB_CMD:-}"
+git_branch_prefix: kernelforge/llama-cpp
